@@ -43,15 +43,14 @@ builder.Services.AddControllersWithViews()
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
     });
 
-// Cấu hình 100% PostgreSQL (xóa bỏ hoàn toàn SQLite)
+// Cấu hình 100% PostgreSQL (Zero Trust: không hardcode mật khẩu trong mã nguồn)
 var pgConnStr = builder.Configuration.GetConnectionString("PostgreSql");
 var csBuilder = new NpgsqlConnectionStringBuilder(
     string.IsNullOrWhiteSpace(pgConnStr)
-        ? "Host=localhost;Port=5432;Database=cowai_db;Username=postgres;Password=postgres"
+        ? "Host=localhost;Port=5432;Database=cowai_db;Username=postgres"
         : pgConnStr);
 
 var envPgPass = builder.Configuration["POSTGRES_PASSWORD"]
-    ?? builder.Configuration["pass postgres"]
     ?? Environment.GetEnvironmentVariable("POSTGRES_PASSWORD");
 if (!string.IsNullOrWhiteSpace(envPgPass))
 {
@@ -59,7 +58,6 @@ if (!string.IsNullOrWhiteSpace(envPgPass))
 }
 
 var envPgPort = builder.Configuration["POSTGRES_PORT"]
-    ?? builder.Configuration["post"]
     ?? Environment.GetEnvironmentVariable("POSTGRES_PORT");
 if (int.TryParse(envPgPort, out var parsedPgPort) && parsedPgPort > 0 && parsedPgPort <= 65535)
 {

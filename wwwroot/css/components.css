@@ -3103,6 +3103,71 @@ body:not(.dark) .cow-code-block__copy.copied {
   }
 }
 
+/* Compact Copy Mini-Toast */
+.copy-mini-toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: min(320px, calc(100vw - 2rem));
+  padding: 0.5rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--cow-glass-border);
+  background: var(--cow-glass-bg);
+  color: var(--cow-text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.copy-mini-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.copy-mini-toast__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: #10b981;
+}
+
+.copy-mini-toast.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.copy-mini-toast.is-error .copy-mini-toast__icon {
+  color: #ef4444;
+}
+
+html.light .copy-mini-toast {
+  box-shadow: 0 8px 24px -4px rgba(15, 23, 42, 0.14);
+}
+
+html.light .copy-mini-toast__icon {
+  color: #059669;
+}
+
+html.light .copy-mini-toast.is-error .copy-mini-toast__icon {
+  color: #dc2626;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy-mini-toast {
+    transition: opacity 0.1s linear;
+    transform: none;
+  }
+}
+
 
 /* Light Mode Navbar Hover Contrast */
 html.light .theme-btn:hover,

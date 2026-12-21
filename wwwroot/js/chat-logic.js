@@ -190,6 +190,36 @@
     }, 2000);
   }
 
+  const COPY_ERROR_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
+
+  function showCopyToast(message, isError) {
+    if (typeof document === 'undefined' || !document.body) return;
+    let toast = document.getElementById('cowCopyToast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'cowCopyToast';
+      toast.className = 'copy-mini-toast';
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
+      toast.innerHTML = '<span class="copy-mini-toast__icon"></span><span class="copy-mini-toast__text"></span>';
+      document.body.appendChild(toast);
+    }
+
+    const iconEl = toast.querySelector('.copy-mini-toast__icon');
+    const textEl = toast.querySelector('.copy-mini-toast__text');
+    if (iconEl) iconEl.innerHTML = isError ? COPY_ERROR_ICON_SVG : CHECK_ICON_SVG;
+    if (textEl) textEl.textContent = message || (isError ? 'Không thể sao chép' : 'Đã sao chép');
+
+    toast.classList.toggle('is-error', Boolean(isError));
+    toast.classList.add('is-visible');
+
+    if (toast._hideTimer) clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(function () {
+      toast.classList.remove('is-visible');
+      toast._hideTimer = null;
+    }, 2200);
+  }
+
   function extractCleanBubbleText(bubble) {
     if (!bubble) return '';
     if (typeof bubble.cloneNode === 'function') {
@@ -354,9 +384,11 @@
       copyTextToClipboard(rawContent)
         .then(function () {
           setCopyButtonFeedback(copyBtn, true, 'copied');
+          showCopyToast('Đã sao chép câu trả lời');
         })
         .catch(function () {
           setCopyButtonFeedback(copyBtn, true, 'error');
+          showCopyToast('Không thể sao chép nội dung', true);
         });
     });
 
@@ -574,9 +606,11 @@
         copyTextToClipboard(codeText)
           .then(function () {
             setCopyButtonFeedback(copyBtn, true, 'copied');
+            showCopyToast('Đã sao chép đoạn mã');
           })
           .catch(function () {
             setCopyButtonFeedback(copyBtn, true, 'error');
+            showCopyToast('Không thể sao chép đoạn mã', true);
           });
       });
 
@@ -1947,16 +1981,22 @@
     if (copyChatBtn) {
       copyChatBtn.addEventListener('click', function () {
         const chatBox = document.getElementById('chatBox');
-        if (chatBox) {
-          navigator.clipboard.writeText(chatBox.innerText).then(() => {
+        const text = chatBox ? chatBox.innerText.trim() : '';
+        copyTextToClipboard(text)
+          .then(function () {
             const span = copyChatBtn.querySelector('span');
             if (span) {
-              const old = span.textContent;
+              const old = span.dataset.defaultLabel || span.textContent;
+              span.dataset.defaultLabel = old;
               span.textContent = 'Đã sao chép! ✓';
-              setTimeout(() => { span.textContent = old; }, 2000);
+              clearTimeout(copyChatBtn._copyResetTimer);
+              copyChatBtn._copyResetTimer = setTimeout(function () { span.textContent = old; }, 2000);
             }
+            showCopyToast('Đã sao chép cuộc trò chuyện');
+          })
+          .catch(function () {
+            showCopyToast(text ? 'Không thể sao chép cuộc trò chuyện' : 'Chưa có nội dung để sao chép', true);
           });
-        }
       });
     }
 
@@ -2727,14 +2767,24 @@
 
     if (copyBtn && resultContent) {
       copyBtn.addEventListener('click', function () {
-        const textToCopy = resultContent.innerText;
-        navigator.clipboard.writeText(textToCopy).then(function () {
-          const originalText = copyBtn.querySelector('span').textContent;
-          copyBtn.querySelector('span').textContent = 'Đã sao chép! ✓';
-          setTimeout(function () {
-            copyBtn.querySelector('span').textContent = originalText;
-          }, 2000);
-        });
+        const textToCopy = (resultContent.innerText || '').trim();
+        copyTextToClipboard(textToCopy)
+          .then(function () {
+            const span = copyBtn.querySelector('span');
+            if (span) {
+              const originalText = span.dataset.defaultLabel || span.textContent;
+              span.dataset.defaultLabel = originalText;
+              span.textContent = 'Đã sao chép! ✓';
+              clearTimeout(copyBtn._copyResetTimer);
+              copyBtn._copyResetTimer = setTimeout(function () {
+                span.textContent = originalText;
+              }, 2000);
+            }
+            showCopyToast('Đã sao chép kết quả tóm tắt');
+          })
+          .catch(function () {
+            showCopyToast(textToCopy ? 'Không thể sao chép kết quả' : 'Chưa có nội dung để sao chép', true);
+          });
       });
     }
 
@@ -2883,6 +2933,42 @@
         let isFirst = true;
         let buffer = '';
         let hasError = false;
+        let highlightScheduled = false;
+
+        function splitCodeAndExplanation(raw) {
+          const cleaned = (raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+          const complete = cleaned.match(/```[a-zA-Z0-9_#+\-\.]*\r?\n([\s\S]*?)```/);
+          if (complete) {
+            const code = complete[1].trimEnd();
+            const before = cleaned.slice(0, complete.index).trim();
+            const after = cleaned.slice(complete.index + complete[0].length).trim();
+            const explanation = [before, after].filter(Boolean).join('\n\n').trim();
+            return { code, explanation };
+          }
+          const openFence = cleaned.match(/```[a-zA-Z0-9_#+\-\.]*\r?\n([\s\S]*)$/);
+          if (openFence) {
+            return { code: openFence[1], explanation: cleaned.slice(0, openFence.index).trim() };
+          }
+          return { code: cleaned, explanation: '' };
+        }
+
+        function renderCodeOnly(immediate) {
+          const { code } = splitCodeAndExplanation(fullText);
+          codeOutputBlock.textContent = code || fullText;
+          if (!window.Prism) return;
+          if (immediate) {
+            highlightScheduled = false;
+            window.Prism.highlightElement(codeOutputBlock);
+          } else if (!highlightScheduled) {
+            highlightScheduled = true;
+            requestAnimationFrame(function () {
+              highlightScheduled = false;
+              if (codeOutputBlock && window.Prism) {
+                window.Prism.highlightElement(codeOutputBlock);
+              }
+            });
+          }
+        }
 
         function handleCodeGenLine(line) {
           const trimmed = line.trim();
@@ -2914,10 +3000,7 @@
                 isFirst = false;
               }
               fullText += token;
-              codeOutputBlock.textContent = fullText;
-              if (window.Prism) {
-                window.Prism.highlightElement(codeOutputBlock);
-              }
+              renderCodeOnly(false);
             }
           } catch {
             if (data.startsWith('[ERROR]')) {
@@ -2932,7 +3015,7 @@
                 isFirst = false;
               }
               fullText += data;
-              codeOutputBlock.textContent = fullText;
+              renderCodeOnly(false);
             }
           }
           return false;
@@ -2961,8 +3044,25 @@
         }
 
         if (!hasError && fullText) {
+          renderCodeOnly(true);
+          const { explanation } = splitCodeAndExplanation(fullText);
           if (explanationBox && explanationText) {
-            explanationText.textContent = 'Mã nguồn đã được sinh và tối ưu hóa bởi mô hình DeepSeek R1 chuyên sâu tư duy logic và thuật toán.';
+            const activeModelLabel = codeModelSelect && codeModelSelect.selectedOptions && codeModelSelect.selectedOptions[0]
+              ? codeModelSelect.selectedOptions[0].textContent.trim()
+              : selectedModel;
+            if (explanation) {
+              const cleanedExp = explanation.replace(/^\*{0,2}Giải thích:?\*{0,2}\s*/i, '').trim();
+              if (window.marked && typeof window.marked.parse === 'function') {
+                const rawHtml = window.marked.parse(cleanedExp, { breaks: true, gfm: true });
+                explanationText.innerHTML = (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function')
+                  ? window.DOMPurify.sanitize(rawHtml)
+                  : rawHtml.replace(/<script[\s\S]*?<\/script>/gi, '');
+              } else {
+                explanationText.textContent = cleanedExp;
+              }
+            } else {
+              explanationText.textContent = `Mã nguồn đã được sinh bởi ${activeModelLabel}.`;
+            }
             explanationBox.classList.remove('hidden');
           }
         }
@@ -2998,14 +3098,23 @@
     }
 
     if (copyCodeBtn && codeOutputBlock) {
+      const originalCodeCopyHtml = copyCodeBtn.innerHTML;
       copyCodeBtn.addEventListener('click', function () {
-        const text = codeOutputBlock.textContent;
-        navigator.clipboard.writeText(text).then(function () {
-          copyCodeBtn.classList.add('active');
-          setTimeout(function () {
-            copyCodeBtn.classList.remove('active');
-          }, 1500);
-        });
+        const text = (codeOutputBlock.textContent || '').trim();
+        copyTextToClipboard(text)
+          .then(function () {
+            copyCodeBtn.classList.add('active');
+            copyCodeBtn.innerHTML = CHECK_ICON_SVG;
+            clearTimeout(copyCodeBtn._copyResetTimer);
+            copyCodeBtn._copyResetTimer = setTimeout(function () {
+              copyCodeBtn.classList.remove('active');
+              copyCodeBtn.innerHTML = originalCodeCopyHtml;
+            }, 1500);
+            showCopyToast('Đã sao chép mã nguồn');
+          })
+          .catch(function () {
+            showCopyToast(text ? 'Không thể sao chép mã nguồn' : 'Chưa có mã nguồn để sao chép', true);
+          });
       });
     }
   }

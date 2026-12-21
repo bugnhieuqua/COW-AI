@@ -99,7 +99,7 @@ ollama create cow-ai -f Prompts/CowAi.Modelfile
 ```powershell
 dotnet run
 ```
-Truy cập trình duyệt tại **`http://localhost:5223`**. Hệ thống tự động khởi tạo cơ sở dữ liệu `cowai_db`, 6 bảng thực thể và tài khoản quản trị mặc định trong môi trường Development (`admin` / `AdminPassword@123`).
+Truy cập trình duyệt tại **`http://localhost:5223`**. Hệ thống tự động khởi tạo cơ sở dữ liệu `cowai_db`, 6 bảng thực thể và tạo tài khoản quản trị khi biến môi trường `DEFAULT_ADMIN_PASSWORD` được cấu hình trong `.env` (hoặc đăng ký trực tiếp tại `/Account/Register`).
 
 ---
 

@@ -195,6 +195,12 @@ public class OllamaService
                   or "deepseek-local" or "deepseek-r1" or "deepseek-r1:latest";
     }
 
+    private string GetLocalApiRoot()
+    {
+        var root = _localBaseUrl.TrimEnd('/');
+        return root.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? root[..^3] : root;
+    }
+
     /// <summary>
     /// Liệt kê các model cục bộ đã cài đặt / đã train trên Ollama (localhost:11434/api/tags).
     /// </summary>
@@ -202,11 +208,7 @@ public class OllamaService
     {
         try
         {
-            var localRoot = _localBaseUrl.TrimEnd('/');
-            if (localRoot.EndsWith("/", StringComparison.OrdinalIgnoreCase))
-            {
-                localRoot = localRoot[..^3];
-            }
+            var localRoot = GetLocalApiRoot();
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(3));
             using var resp = await _http.GetAsync($"{localRoot}/api/tags", cts.Token);
@@ -437,11 +439,7 @@ public class OllamaService
     {
         try
         {
-            var localRoot = _localBaseUrl.TrimEnd('/');
-            if (localRoot.EndsWith("/", StringComparison.OrdinalIgnoreCase))
-            {
-                localRoot = localRoot[..^3];
-            }
+            var localRoot = GetLocalApiRoot();
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(5));

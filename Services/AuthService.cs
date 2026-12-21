@@ -116,13 +116,14 @@ public class AuthService : IAuthService
 
         var defaultAdminUsername = _config["DEFAULT_ADMIN_USERNAME"] ?? "admin";
         var defaultAdminEmail = _config["DEFAULT_ADMIN_EMAIL"] ?? "admin@cow.ai";
-        var configuredPassword = _config["DEFAULT_ADMIN_PASSWORD"];
-        if (string.IsNullOrWhiteSpace(configuredPassword) && !_env.IsDevelopment())
+        var configuredPassword = _config["DEFAULT_ADMIN_PASSWORD"]
+            ?? Environment.GetEnvironmentVariable("DEFAULT_ADMIN_PASSWORD");
+        if (string.IsNullOrWhiteSpace(configuredPassword))
         {
-            _logger.LogWarning("Bỏ qua khởi tạo Admin mặc định vì chưa cấu hình biến môi trường DEFAULT_ADMIN_PASSWORD trong môi trường Production.");
+            _logger.LogWarning("Bỏ qua khởi tạo Admin mặc định (Zero Trust): vui lòng cấu hình biến môi trường DEFAULT_ADMIN_PASSWORD trong .env hoặc đăng ký qua /Account/Register.");
             return;
         }
-        var defaultAdminPassword = string.IsNullOrWhiteSpace(configuredPassword) ? "AdminPassword@123" : configuredPassword;
+        var defaultAdminPassword = configuredPassword;
 
         var adminUser = new User
         {

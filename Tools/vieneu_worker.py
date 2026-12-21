@@ -25,8 +25,8 @@ def emit(payload: dict) -> None:
 
 
 def main() -> int:
-    src_dir = sys.argv[1] if len(sys.argv) > 1 else r"G:\Video\auto-compare-video\VieNeu-TTS\src"
-    if src_dir not in sys.path:
+    src_dir = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("VIENEU_SRC_DIR", "")
+    if src_dir and src_dir not in sys.path:
         sys.path.insert(0, src_dir)
 
     emit({
