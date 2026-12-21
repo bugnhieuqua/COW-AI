@@ -1,10 +1,8 @@
 ---
 name: ThuyetMinh
-description: >-
-  Tiêu chuẩn viết và biên tập thuyết minh đồ án, báo cáo kỹ thuật và luận văn theo đúng phong cách sinh viên CNTT Việt Nam,
-  kết hợp bộ lọc khử dấu hiệu văn phong AI chuẩn Wikipedia (Wikipedia:Signs of AI writing / WP:AISIGNS).
-  Dùng khi cần rà soát, khử văn AI, viết mới hoặc viết lại báo cáo/thuyết minh/luận văn (.docx, .md, .txt) cho tự nhiên,
-  mạch lạc, khiêm tốn, loại bỏ từ sáo rỗng quảng cáo, câu ghép siêu dài, cấu trúc "không chỉ... mà còn" và chạy kiểm định tự động bằng audit_ai_signs.py.
+description: Tiêu chuẩn viết và biên tập thuyết minh đồ án, báo cáo kỹ thuật và luận văn theo đúng phong cách sinh viên CNTT Việt Nam, kết hợp bộ lọc khử dấu hiệu văn phong AI chuẩn Wikipedia (Wikipedia:Signs of AI writing / WP:AISIGNS) và script kiểm định tự động audit_ai_signs.py.
+argument-hint: "[duong-dan-tep-docx-hoac-md]"
+user-invocable: true
 ---
 
 # KỸ NĂNG: SOẠN & BIÊN TẬP THUYẾT MINH CHUẨN PHONG CÁCH SINH VIÊN (KHỬ DẤU HIỆU AI `WP:AISIGNS`)
