@@ -1,0 +1,159 @@
+{
+  "project": "MyProject_Demo_FullHD",
+  "voice": "Hải Đăng",
+  "edge_voice": "vi-VN-NamMinhNeural",
+  "accent_color": "#38bdf8",
+  "highlight_color": "#46ff00",
+  "resolution": [1920, 1080],
+  "fps": 30,
+  "xfade_duration": 0.45,
+  "meta": {
+    "product_name": "TÊN SẢN PHẨM",
+    "project_title": "Nghiên cứu, thiết kế và xây dựng hệ thống ...",
+    "tagline": "Mô tả ngắn gọn 1 dòng về giá trị cốt lõi của sản phẩm.",
+    "organization": "Nhóm XX · Lớp XXXX · Khoa CNTT · Trường Đại học ...",
+    "advisor": "GVHD: TS. Họ và Tên",
+    "github_url": "https://github.com/org/repo",
+    "license": "Apache License 2.0",
+    "logo_path": "",
+    "members": [
+      { "name": "Thành viên 1", "id": "MSV01", "role": "Nhóm trưởng · Kiến trúc & Backend" },
+      { "name": "Thành viên 2", "id": "MSV02", "role": "Giao diện Frontend & UX/UI" },
+      { "name": "Thành viên 3", "id": "MSV03", "role": "Tính năng mở rộng & Tích hợp" },
+      { "name": "Thành viên 4", "id": "MSV04", "role": "Kiểm thử, Bảo mật & Báo cáo" }
+    ],
+    "overview_points": [
+      { "title": "Bài toán đặt ra", "desc": "Nêu 1–2 hạn chế thực tế sản phẩm giải quyết." },
+      { "title": "Giải pháp kiến trúc", "desc": "Kiến trúc chính, CSDL và thành phần xử lý." },
+      { "title": "Công nghệ nền tảng", "desc": "Framework, ngôn ngữ, công cụ cốt lõi." },
+      { "title": "Điểm nổi bật", "desc": "Khác biệt chính về tốc độ, riêng tư hoặc tự động hóa." }
+    ],
+    "contribute_items": [
+      { "title": "01 · Tính năng mới", "desc": "Đóng góp mô-đun mở rộng hoặc plugin mới." },
+      { "title": "02 · Tối ưu hiệu năng", "desc": "Cải thiện tốc độ xử lý và bộ nhớ." },
+      { "title": "03 · Giao diện & UX", "desc": "Hoàn thiện trải nghiệm người dùng đa thiết bị." },
+      { "title": "04 · Kiểm thử & Tài liệu", "desc": "Bổ sung test tự động và hướng dẫn triển khai." }
+    ],
+    "kpis": [
+      { "value": "XX API", "label": "Kiến trúc mô-đun" },
+      { "value": "100%", "label": "Ca kiểm thử đạt" },
+      { "value": "10/10", "label": "Đối soát bảo mật" },
+      { "value": "Open Source", "label": "Sẵn sàng triển khai" }
+    ]
+  },
+  "segments": [
+    {
+      "id": "seg_01",
+      "key": "intro",
+      "badge": "CHÀO MỪNG · GIỚI THIỆU DỰ ÁN",
+      "show_badge": false,
+      "card": { "type": "intro" },
+      "tts_text": "Xin chào quý thầy cô và các bạn. Hôm nay nhóm xin giới thiệu và trình diễn thực tế sản phẩm của đề tài...",
+      "captions": [
+        "Xin chào Quý Thầy Cô và các bạn! Giới thiệu tổng quan dự án...",
+        "Giải pháp phần mềm được thiết kế và triển khai thực tế bởi nhóm thực hiện."
+      ],
+      "sfx_cues": [
+        { "type": "whoosh", "offset": 0.15, "gain": 0.22 },
+        { "type": "hit", "offset": 2.4, "gain": 0.16 }
+      ]
+    },
+    {
+      "id": "seg_02",
+      "key": "team",
+      "badge": "GIỚI THIỆU THÀNH VIÊN THỰC HIỆN",
+      "show_badge": false,
+      "card": { "type": "team" },
+      "tts_text": "Nhóm thực hiện gồm bốn thành viên cùng phân công rõ ràng từng mảng từ kiến trúc, giao diện, tích hợp tính năng đến kiểm thử và báo cáo.",
+      "captions": [
+        "Giới thiệu đội ngũ thực hiện và phân công nhiệm vụ từng thành viên trong dự án.",
+        "Phối hợp xuyên suốt từ thiết kế, lập trình đến kiểm thử và bàn giao."
+      ],
+      "sfx_cues": [
+        { "type": "hit", "offset": 1.2, "gain": 0.15 }
+      ]
+    },
+    {
+      "id": "seg_03",
+      "key": "overview",
+      "badge": "01 · TỔNG QUAN BÀI TOÁN & KIẾN TRÚC HỆ THỐNG",
+      "show_badge": true,
+      "card": { "type": "overview", "diagram_path": "" },
+      "tts_text": "Trước khi đi vào trình diễn từng chức năng, đây là bức tranh tổng quan về bài toán thực tế, kiến trúc hệ thống và các công nghệ nền tảng mà nhóm lựa chọn.",
+      "captions": [
+        "Tổng quan bài toán thực tế, kiến trúc phân tầng và ngăn xếp công nghệ nền tảng.",
+        "Thiết kế mô-đun rõ ràng giúp dễ bảo trì, kiểm thử và mở rộng về sau."
+      ],
+      "sfx_cues": []
+    },
+    {
+      "id": "seg_04",
+      "key": "demo_01",
+      "badge": "02 · DEMO GIAO DIỆN CHÍNH & LUỒNG CỐT LÕI",
+      "show_badge": true,
+      "card": {
+        "type": "demo_slide",
+        "image_path": "",
+        "pill": "Demo trực tiếp · Tính năng trọng tâm"
+      },
+      "tts_text": "Bắt đầu phần trình diễn thực tế trên ứng dụng, người dùng thực hiện đăng nhập và thao tác trực tiếp trên luồng chức năng trọng tâm với tốc độ phản hồi nhanh và trực quan.",
+      "captions": [
+        "Trình diễn trực tiếp luồng chức năng cốt lõi trên ứng dụng chạy thực tế.",
+        "Giao diện rõ ràng, phản hồi nhanh và lưu dữ liệu bền vững trên cơ sở dữ liệu."
+      ],
+      "sfx_cues": [
+        { "type": "hit", "offset": 4.0, "gain": 0.14 }
+      ]
+    },
+    {
+      "id": "seg_05",
+      "key": "demo_02",
+      "badge": "03 · DEMO TÍNH NĂNG NÂNG CAO & KẾT QUẢ ĐO KIỂM",
+      "show_badge": true,
+      "card": {
+        "type": "demo_slide",
+        "image_path": "",
+        "pill": "Kết quả thực nghiệm & Kiểm thử"
+      },
+      "tts_text": "Ở tính năng nâng cao tiếp theo, hệ thống xử lý tự động quy trình phức tạp và đã được nhóm kiểm thử đầy đủ kèm đo đạc hiệu năng thực tế.",
+      "captions": [
+        "Trình diễn tính năng nâng cao và kết quả đo kiểm thực nghiệm trên phần cứng thật.",
+        "Đạt đầy đủ các kịch bản kiểm thử chức năng, biên và an toàn bảo mật."
+      ],
+      "sfx_cues": [
+        { "type": "victory", "offset": 6.0, "gain": 0.15 }
+      ]
+    },
+    {
+      "id": "seg_06",
+      "key": "open_source_cta",
+      "badge": "04 · MÃ NGUỒN MỞ & MỜI GỌI ĐÓNG GÓP",
+      "show_badge": false,
+      "card": { "type": "open_source_cta" },
+      "tts_text": "Nhóm công khai mã nguồn dự án trên Gít-hắp để cộng đồng tải về trải nghiệm ngay. Quý thầy cô và các bạn có thể quét mã quy-rờ trên màn hình để xem mã nguồn và cùng đóng góp phát triển tiếp.",
+      "captions": [
+        "Công khai mã nguồn trên GitHub — sẵn sàng tải về trải nghiệm và mở rộng.",
+        "Quét mã QR để Star, Fork và đóng góp cải tiến cùng nhóm thực hiện!"
+      ],
+      "sfx_cues": [
+        { "type": "whoosh", "offset": 0.2, "gain": 0.20 },
+        { "type": "victory", "offset": 6.5, "gain": 0.15 }
+      ]
+    },
+    {
+      "id": "seg_07",
+      "key": "outro",
+      "badge": "TỔNG KẾT & CẢM ƠN",
+      "show_badge": false,
+      "card": { "type": "outro" },
+      "tts_text": "Tổng kết lại, sản phẩm đã hoàn thành đầy đủ các mục tiêu đề ra và sẵn sàng bàn giao. Nhóm xin chân thành cảm ơn quý thầy cô và các bạn đã dành thời gian theo dõi.",
+      "captions": [
+        "Tổng kết các kết quả chính đạt được của dự án.",
+        "Xin chân thành cảm ơn Quý Thầy Cô và các bạn đã quan tâm theo dõi!"
+      ],
+      "sfx_cues": [
+        { "type": "hit", "offset": 1.2, "gain": 0.16 }
+      ]
+    }
+  ]
+}

@@ -1,105 +1,112 @@
 ---
 name: Slide-Video
-description: Quy trình chuẩn dựng Slide bảo vệ (.pptx nhân bản giữ nguyên thiết kế mẫu gốc hoặc tạo mới 16:9) và dựng Video Demo Full HD 1080p 30fps có thuyết minh TTS 48kHz khớp hình-tiếng (A/V Sync <= 0.05s), tái sử dụng cho mọi dự án phần mềm và đồ án.
+description: Quy trình chuẩn dựng Slide bảo vệ (.pptx nhân bản giữ nguyên thiết kế mẫu gốc hoặc tạo mới 16:9) và dựng Video Demo Full HD 1080p 30fps có đủ Intro chào mừng, Giới thiệu thành viên, Tổng quan kiến trúc, Demo trực tiếp từng chức năng, Mời gọi đóng góp QR GitHub, Outro tổng kết, phụ đề ASS, nhạc nền Auto-Ducking và thuyết minh TTS 48kHz khớp hình-tiếng (A/V Sync <= 0.05s).
 argument-hint: "[slide|video|both] [duong-dan-du-an]"
 user-invocable: true
 ---
 
 # KỸ NĂNG: DỰNG SLIDE BẢO VỆ & VIDEO DEMO FULL HD (`Slide-Video`)
 
-Kỹ năng **Slide-Video** chuẩn hóa quy trình sản xuất **bộ Slide thuyết trình (`.pptx`)** và **Video Demo Full HD (`1920×1080 @ 30fps`, âm thanh `48kHz`)** tái sử dụng cho nhiều dự án khác nhau (đồ án cơ sở ngành, đồ án tốt nghiệp, sản phẩm phần mềm, dự án mã nguồn mở).
+Kỹ năng **Slide-Video** chuẩn hóa trọn bộ quy trình sản xuất **Slide bảo vệ (`.pptx`)** và **Video Demo Full HD (`1920×1080 @ 30fps`, `48kHz Stereo`)** tái sử dụng cho mọi dự án phần mềm và đồ án (đồ án cơ sở ngành, đồ án tốt nghiệp, sản phẩm khởi nghiệp, dự án mã nguồn mở).
 
 ---
 
-## 0. NGUYÊN TẮC CỐT LÕI (BẮT BUỘC TUÂN THỦ)
+## 0. NGUYÊN TẮC BẮT BUỘC (KHÔNG ĐƯỢC VI PHẠM)
 
-1. **Giữ đúng thiết kế file mẫu `.pptx` (Clone-in-Place):** Khi người dùng đưa file `.pptx` mẫu, **tuyệt đối không vẽ lại slide mới từ đầu**. Phải mở trực tiếp file mẫu bằng `python-pptx`, giữ nguyên nền, bảng màu, font chữ, đồ họa vector và thẻ bố cục; chỉ thay chữ bằng `set_text_keep_style()` và thay ảnh đúng tỷ lệ bằng `replace_shape_with_image()`.
-2. **Audio-First cho Video (Chống lệch tiếng–hình):** Luôn sinh toàn bộ tệp âm thanh thuyết minh từng phân cảnh trước, đo thời lượng thật bằng `ffprobe` (`video_tools.py probe`), rồi mới dựng hình khớp chính xác tới từng mili giây. **Không bao giờ ước lượng thời lượng bằng cách đếm số từ.**
-3. **Kiểm chứng thị giác bắt buộc (Visual QA):** Sau khi xuất `.pptx` hoặc `.mp4`, bắt buộc xuất ảnh xem trước (`slide_tools.py preview` / `video_tools.py frames`) và mở ảnh kiểm tra trực tiếp trước khi bàn giao (không tràn chữ, không sót tên dự án cũ, không méo ảnh, không khung đen).
-4. **Zero Trust & Tái sử dụng đa dự án:** Không ghi cứng đường dẫn máy cá nhân (`C:\Users\...`, `G:\...`) hay API key trong script dựng slide/video. Truyền đường dẫn qua tham số CLI hoặc biến môi trường (`FFMPEG_PATH`, `VIENEU_REPO`, `VIENEU_PYTHON`); thêm tệp đầu ra nặng (`*.pptx`, `*.mp4`) vào `.gitignore` nếu không cần lưu trên Git.
-
----
-
-## 1. CHỐT PHẠM VI NHANH TRƯỚC KHI LÀM
-
-Nếu yêu cầu chưa nêu rõ, hỏi ngắn gọn (ưu tiên Form chọn nhiều phương án khi đang ở `/plan`):
-- **Đầu ra:** Chỉ Slide `.pptx`, chỉ Video `.mp4`, hay trọn bộ cả Slide + Video.
-- **Mẫu thiết kế Slide:** Đường dẫn file `.pptx` mẫu (nếu có) và mục tiêu thời lượng thuyết trình (mặc định 12–15 slide cho 7–10 phút).
-- **Kịch bản & Giọng đọc Video:** Độ dài mục tiêu (mặc định 3–5 phút), động cơ giọng đọc (VieNeu-TTS 48kHz cục bộ / Edge-TTS / giọng thu sẵn), có phân cảnh kêu gọi đóng góp GitHub + QR Code hay không.
-
-Xem khung dàn ý chuẩn 15 slide và 10–13 phân cảnh video tại [references/slide-video-blueprint.md](./references/slide-video-blueprint.md).
+1. **Video Demo BẮT BUỘC đủ 6 khối nội dung (Cấm cắt bỏ phần Mở đầu / Tổng quan / Thành viên / Kết thúc):**
+   Mọi video demo sản phẩm/đồ án dựng bằng skill này **phải có đầy đủ 6 khối** (trừ khi người dùng ghi rõ bỏ khối nào):
+   - **Khối 1 — Intro chào mừng (`intro`):** Tên sản phẩm, tên đề tài, trường/khoa/đơn vị, GVHD (nếu là đồ án), câu mô tả giá trị tổng quan.
+   - **Khối 2 — Giới thiệu thành viên / đội ngũ (`team`):** Thẻ giới thiệu từng thành viên (Họ tên, MSV/vai trò, mảng phụ trách chính).
+   - **Khối 3 — Giới thiệu tổng quan & Kiến trúc (`overview`):** Bài toán thực tế đặt ra, giải pháp tổng quan, ngăn xếp công nghệ & sơ đồ kiến trúc.
+   - **Khối 4 — Demo sơ qua từng chức năng chính (`demo_01`..`demo_N`):** Quay trực tiếp trên ứng dụng đang chạy bằng Playwright (`1920×1080`) hoặc dùng ảnh chụp giao diện thật Full HD kèm zoom mượt vào vùng thao tác, có thanh nhãn bước (`Step Badge`) ở góc trên trái và phụ đề tiếng Việt.
+   - **Khối 5 — Kết quả thực nghiệm & Mời gọi đóng góp Mã nguồn mở (`open_source_cta`):** Số liệu đo kiểm thật + giấy phép + **Mã QR GitHub/Demo** lớn dễ quét + các hạng mục mời cộng đồng đóng góp.
+   - **Khối 6 — Tổng kết & Outro cảm ơn (`outro`):** 4 chỉ số tổng kết (KPI cards), link dự án/QR và lời cảm ơn Hội đồng / người xem.
+2. **Slide `.pptx` Clone-in-Place:** Khi người dùng cung cấp file `.pptx` mẫu, **tuyệt đối không vẽ lại slide mới từ đầu**. Mở trực tiếp file mẫu, giữ nguyên nền, bảng màu, font, hình đồ họa vector; chỉ thay chữ bằng `set_text_keep_style()` và thay ảnh đúng tỷ lệ bằng `replace_shape_with_image()`.
+3. **Audio-First (Khớp hình–tiếng tuyệt đối `Δ <= 0.05s`):** Luôn sinh toàn bộ tệp âm thanh thuyết minh 48kHz trước (`gen-vo`), đo thời lượng thật từ `vo_durations.json`, rồi mới quay/render từng phân cảnh khớp đúng độ dài âm thanh + biên đệm chuyển cảnh (`xfade 0.45s`).
+4. **Kiểm chứng thị giác bắt buộc (Visual QA):** Phải chạy `slide_tools.py preview` (cho `.pptx`) và `video_tools.py verify` + `video_tools.py frames` (cho `.mp4`), mở xem trực tiếp ảnh đầu ra để kiểm tra không lỗi font tiếng Việt, không chồng chữ, không khung đen, không sót tên dự án cũ.
+5. **Zero Trust & Không đường dẫn cứng:** Không ghi cứng đường dẫn máy cá nhân (`C:\Users\...`, `G:\...`) hay API key vào script/tài liệu chia sẻ; dùng tham số CLI hoặc biến môi trường (`FFMPEG_PATH`, `FFPROBE_PATH`, `VIENEU_SRC_DIR`, `BGM_SFX_DIR`).
 
 ---
 
-## 2. QUY TRÌNH DỰNG SLIDE BẢO VỆ (5 BƯỚC)
+## 1. CHỐT THÔNG TIN DỰ ÁN TRƯỚC KHI CHẠY
+
+Trước khi sinh kịch bản, thu thập nhanh (nếu đang ở `/plan`, dùng Form `ask_question` để người dùng chọn):
+- **Đầu ra:** Chỉ Slide (`.pptx`), chỉ Video (`.mp4`), hay trọn bộ cả hai.
+- **Hồ sơ dự án:** Tên dự án, tên đề tài/mô tả ngắn, trường/khoa/đơn vị, GVHD, danh sách thành viên + vai trò, link GitHub/Demo (để sinh QR), các chỉ số tổng kết nổi bật.
+- **Danh sách 4–8 chức năng chính cần demo sơ qua:** URL ứng dụng đang chạy (nếu quay live Playwright) hoặc thư mục ảnh chụp giao diện Full HD.
+- **Mẫu Slide & Giọng đọc Video:** File `.pptx` mẫu (nếu có); giọng đọc ưu tiên (`VieNeu-TTS 48kHz` offline / `edge-tts` / file WAV sẵn) và có trộn nhạc nền BGM Auto-Ducking + SFX chuyển cảnh hay không.
+
+---
+
+## 2. QUY TRÌNH DỰNG VIDEO DEMO FULL HD CHUẨN CINEMA (6 BƯỚC)
 
 ```
-[1. SOI SHAPE MẪU] ──▶ [2. CHỐT DÀN Ý] ──▶ [3. TẠO ẢNH & QR] ──▶ [4. NHÂN BẢN PPTX] ──▶ [5. PREVIEW & QA]
-  slide_tools inspect    12–15 slide         UI thật, UML, QR     set_text + replace      Xuất PNG nhìn thật
+[1. MANIFEST 6 KHỐI] ─▶ [2. VOICEOVER 48kHz] ─▶ [3. RENDER CARDS & DEMO] ─▶ [4. MIX 3-TRACK AUDIO] ─▶ [5. FFMPEG CINEMA RENDER] ─▶ [6. VERIFY & QA]
+ script_manifest.json    video_tools gen-vo      render_cards + Playwright    VO + SFX + BGM Ducking   xfade + Zoom + ASS Subs     Δ<=0.05s + frames
 ```
 
-1. **Soi cấu trúc file mẫu `.pptx`:**
+### Bước 1 — Tạo `script_manifest.json` đủ 6 khối (tối thiểu 8–13 phân cảnh)
+Sao chép mẫu [templates/script_manifest.example.json](./templates/script_manifest.example.json) vào thư mục làm việc của dự án (ví dụ `<project>/video_studio/script_manifest.json`) và điền đủ:
+- `meta`: thông tin dự án, nhóm, GVHD, repo GitHub, 4 chỉ số KPI, danh sách thành viên, 4 hạng mục đóng góp.
+- `segments`: đầy đủ `intro`, `team`, `overview`, các phân cảnh `demo_*`, `open_source_cta`, `outro`. Mỗi phân cảnh gồm `id`, `key`, `badge`, `tts_text` (phiên âm tiếng Việt cho TTS), `captions` (2–3 câu phụ đề chuẩn kỹ thuật), `sfx_cues`, và `card` (hoặc nguồn quay demo).
+- Tham khảo dàn ý & bảng phiên âm tiếng Việt tại [references/slide-video-blueprint.md](./references/slide-video-blueprint.md).
+
+### Bước 2 — Sinh toàn bộ Voiceover 48kHz (`gen-vo`)
+```powershell
+python "<skill-dir>/scripts/video_tools.py" gen-vo "<work_dir>/script_manifest.json" --out-dir "<work_dir>/assets/vo" --engine vieneu
+```
+- Hỗ trợ `--engine vieneu` (tự bật `HF_HUB_OFFLINE=1` & `TRANSFORMERS_OFFLINE=1`, cắt khoảng lặng `silenceremove`, lọc ồn `highpass=f=70`, chuẩn hóa `48000 Hz stereo`) hoặc `--engine edge` (`edge-tts` miễn phí nếu máy không có VieNeu-TTS).
+- Sinh ra `vo_durations.json` làm nguồn thời lượng chuẩn cho toàn bộ các bước sau.
+
+### Bước 3 — Dựng hình ảnh / clip 1920×1080 cho đủ 6 khối (`render_cards.py` + Demo thật)
+1. **Tự động dựng các thẻ đồ họa Full HD (`intro`, `team`, `overview`, `demo_slide`, `open_source_cta` kèm QR Code, `outro`):**
    ```powershell
-   python "<skill-dir>/scripts/slide_tools.py" inspect "<template.pptx>"
+   python "<skill-dir>/scripts/render_cards.py" "<work_dir>/script_manifest.json" --vo-durations "<work_dir>/assets/vo/vo_durations.json" --out-dir "<work_dir>/raw_captures" --timeline-out "<work_dir>/timeline_events.json"
    ```
-   Ghi lại `slide_idx` cần giữ (xóa slide thừa từ cuối lên đầu bằng `delete_slide()`), `shape_idx` chứa tiêu đề, nội dung và vùng đặt ảnh.
-2. **Chuẩn bị tư liệu sạch:**
-   - Chụp ảnh giao diện thật Full HD (`1920×1080`) không dính lỗi UI, không lộ thông tin cá nhân/API key.
-   - Sơ đồ kiến trúc/UML nền trắng rõ nét (`>= 220 DPI`) và biểu đồ đo thực nghiệm (`300 DPI`).
-   - Nếu có link GitHub hoặc link Demo, tạo ảnh mã QR sắc nét:
-     ```powershell
-     python "<skill-dir>/scripts/slide_tools.py" qr "https://github.com/<org>/<repo>" "<out/qr.png>"
-     ```
-3. **Nhân bản và điền nội dung bằng hàm dùng lại trong `scripts/slide_tools.py`:**
-   - Import trực tiếp `delete_slide`, `remove_shape`, `set_text_keep_style`, `replace_shape_with_image`.
-   - Rút gọn chữ trên mỗi slide (tối đa 35–50 từ/slide, gạch đầu dòng ngắn 8–14 từ, không chép nguyên đoạn văn dài từ báo cáo).
-   - Loại bỏ toàn bộ văn bản/logo còn sót của dự án mẫu cũ.
-4. **Kiểm định thị giác bắt buộc:**
-   ```powershell
-   python "<skill-dir>/scripts/slide_tools.py" preview "<output.pptx>" "<preview_dir>"
-   ```
-   Mở các ảnh PNG đại diện (Slide bìa, Slide nội dung nhiều chữ nhất, Slide nhiều ảnh nhất, Slide QR/Kết thúc) để kiểm tra không chồng chữ, không cắt ảnh, không lệch khung.
+   - Tự động sinh QR Code từ `meta.github_url`, render từng cảnh bằng Playwright ở đúng khung `1920×1080` có hiệu ứng mượt và tự ghi sẵn `timeline_events.json`.
+2. **Với các phân cảnh quay trực tiếp ứng dụng (`demo_*` có URL chạy live):**
+   - Quay bằng Playwright (`viewport=1920x1080`, `record_video_dir`) thao tác thật trên app và cập nhật đường dẫn `source_video`, `trim_start`, `clicks`, `zooms` vào `timeline_events.json` (hoặc đặt ảnh chụp Full HD `image_path` trong `card` để `render_cards.py` tự dựng hiệu ứng Ken Burns + badge trạng thái).
+
+### Bước 4 — Trộn Master Audio 3 Track 48kHz (`mix-master`)
+```powershell
+python "<skill-dir>/scripts/video_tools.py" mix-master "<work_dir>/script_manifest.json" --timeline "<work_dir>/timeline_events.json" --vo-dir "<work_dir>/assets/vo" --out-dir "<work_dir>/assets" --global-timeline "<work_dir>/global_timeline.json"
+```
+- Tùy chọn thêm `--audio-dir "<thu-muc-bgm-sfx>"` (chứa `bgm_48k.wav`, `whoosh_48k.wav`, `click.wav`, `hit_48k.wav`, `sfx_victory.wav` — nếu thiếu tệp nào sẽ tự bỏ qua an toàn, không báo lỗi).
+- Tự tính lịch trình toàn cục sau `xfade 0.45s`, đặt **Auto-Ducking** cho nhạc nền (`0.105` khi đang đọc lời bình, `0.22` khi nghỉ), chuẩn hóa đỉnh âm thanh (`-0.5 dBFS`) và xuất `master_audio.m4a` + `global_timeline.json`.
+
+### Bước 5 — Dựng Video Cinema Full HD bằng FFmpeg (`render-master`)
+```powershell
+python "<skill-dir>/scripts/video_tools.py" render-master "<work_dir>/global_timeline.json" --master-audio "<work_dir>/assets/master_audio.m4a" --out "<deliver_dir>/Demo_FullHD.mp4" --work-dir "<work_dir>"
+```
+- Tự động xử lý cả đầu vào là video (`.webm`/`.mp4`) lẫn ảnh tĩnh (`.png`/`.jpg`).
+- Áp dụng **Smooth Cosine Eased Camera Zoom/Pan**, chuyển cảnh **`xfade` `0.45s`**, tự sinh **phụ đề tiếng Việt + thanh nhãn bước góc trên trái (`Step Badge`) định dạng ASS** (`overlays_and_subs.ass`) và ghép `master_audio.m4a` thành tệp H.264 `yuv420p` `+faststart`.
+
+### Bước 6 — Kiểm định kỹ thuật & Thị giác bắt buộc (`verify` + `frames`)
+```powershell
+python "<skill-dir>/scripts/video_tools.py" verify "<deliver_dir>/Demo_FullHD.mp4"
+python "<skill-dir>/scripts/video_tools.py" frames "<deliver_dir>/Demo_FullHD.mp4" "<work_dir>/qa_frames" --count 6
+```
+- Yêu cầu đạt `[PASS]`: `1920×1080`, `30 fps`, `48000 Hz`, **`Δ A/V <= 0.05s`**.
+- Bắt buộc mở xem các ảnh trong `qa_frames/` (Intro, Team, Demo, QR CTA, Outro) trước khi báo hoàn thành.
 
 ---
 
-## 3. QUY TRÌNH DỰNG VIDEO DEMO FULL HD (6 BƯỚC)
+## 3. QUY TRÌNH DỰNG SLIDE BẢO VỆ (5 BƯỚC)
 
 ```
-[1. KỊCH BẢN & TTS] ──▶ [2. ĐO FFPROBE] ──▶ [3. TẠO VISUAL 1080p] ──▶ [4. GHÉP PHÂN CẢNH] ──▶ [5. NỐI VIDEO] ──▶ [6. VERIFY & QA]
-  Lời bình ngắn 48kHz     Khóa dur_sec        UI thật / HTML slide      compose-scene          concat MP4        Δ A/V <= 0.05s
+[1. SOI SHAPE MẪU] ──▶ [2. CHỐT DÀN Ý 15 SLIDE] ──▶ [3. TẠO ẢNH & QR] ──▶ [4. NHÂN BẢN PPTX] ──▶ [5. PREVIEW & QA]
 ```
 
-1. **Soạn kịch bản phân cảnh (`.json`) & tạo giọng đọc 48kHz:**
-   - Chia video thành 8–14 phân cảnh ngắn (mỗi cảnh 12–30 giây), mỗi câu thuyết minh 12–22 từ, tự nhiên như sinh viên trình bày demo.
-   - Phiên âm trước các thuật ngữ viết tắt tiếng Anh cho TTS tiếng Việt (tham khảo bảng phiên âm trong [references/slide-video-blueprint.md](./references/slide-video-blueprint.md)).
-   - **Lưu ý quan trọng khi chạy VieNeu-TTS cục bộ:** luôn đặt biến môi trường `HF_HUB_OFFLINE=1` và `TRANSFORMERS_OFFLINE=1` trước khi gọi Python để tránh treo do tự động gọi HEAD request lên HuggingFace.
-2. **Đo thời lượng thật của từng tệp âm thanh:**
-   ```powershell
-   python "<skill-dir>/scripts/video_tools.py" probe "<seg_01.wav>"
-   ```
-3. **Tạo hình ảnh/đoạn quay Full HD (`1920×1080`) cho từng phân cảnh:**
-   - Cảnh chào mừng, giới thiệu thành viên, thống kê số liệu, mời gọi đóng góp mã nguồn mở (QR Code), Outro: render bằng HTML/CSS + Playwright ở đúng khung `1920×1080` để chữ tiếng Việt sắc nét tuyệt đối.
-   - Cảnh demo chức năng: dùng ảnh chụp thật hoặc video quay thao tác thật trên ứng dụng đang chạy.
-4. **Ghép từng phân cảnh chuẩn Full HD 30fps + 48kHz AAC:**
-   ```powershell
-   python "<skill-dir>/scripts/video_tools.py" compose-scene --image "<seg_01.png>" --audio "<seg_01.wav>" --out "<seg_01.mp4>" --zoom 1.03
-   ```
-   - Tự khóa đúng thời lượng theo audio, chuẩn hóa định dạng `H.264 (yuv420p)`, `30fps`, âm thanh `AAC 48000 Hz stereo 192 kbps` và tự động cân bằng âm lượng (`loudnorm`).
-5. **Nối toàn bộ phân cảnh thành tệp cuối:**
-   ```powershell
-   python "<skill-dir>/scripts/video_tools.py" concat --out "<final_demo_1080p.mp4>" "<seg_01.mp4>" "<seg_02.mp4>" ...
-   ```
-6. **Kiểm định kỹ thuật & khung hình bắt buộc:**
-   ```powershell
-   python "<skill-dir>/scripts/video_tools.py" verify "<final_demo_1080p.mp4>"
-   python "<skill-dir>/scripts/video_tools.py" frames "<final_demo_1080p.mp4>" "<qa_frames_dir>" --count 5
-   ```
-   - Bắt buộc đạt: `1920×1080`, `30 fps`, `48000 Hz`, **`|video_dur - audio_dur| <= 0.05s`** (`[PASS]`).
-   - Mở các ảnh trong `<qa_frames_dir>` kiểm tra trực tiếp trước khi bàn giao.
+1. **Soi mẫu `.pptx`:** `python "<skill-dir>/scripts/slide_tools.py" inspect "<template.pptx>"`
+2. **Tạo mã QR (nếu có repo/demo):** `python "<skill-dir>/scripts/slide_tools.py" qr "<url>" "<out/qr.png>"`
+3. **Nhân bản giữ nguyên thiết kế:** Import `delete_slide`, `remove_shape`, `set_text_keep_style`, `replace_shape_with_image` từ `scripts/slide_tools.py`. Giữ mỗi slide gọn <= 45 từ, không để sót chữ/logo của dự án mẫu.
+4. **Xuất ảnh kiểm tra thị giác:** `python "<skill-dir>/scripts/slide_tools.py" preview "<output.pptx>" "<preview_dir>"` và mở xem trực tiếp các slide đại diện.
 
 ---
 
-## 4. PHỤ THUỘC & MÔI TRƯỜNG
+## 4. PHỤ THUỘC & BIẾN MÔI TRƯỜNG
 
-- **Slide (`.pptx`):** Python 3.10+, `python-pptx`, `Pillow`, tùy chọn `qrcode` (tạo QR Code) và `pywin32` (hoặc LibreOffice `soffice`) để xuất PNG kiểm tra.
-- **Video (`.mp4`):** `ffmpeg` và `ffprobe` trong `PATH` (hoặc truyền qua `--ffmpeg` / biến môi trường `FFMPEG_PATH`, `FFPROBE_PATH`).
+- **Bắt buộc:** Python 3.10+, `ffmpeg` & `ffprobe` (trong `PATH` hoặc `FFMPEG_PATH` / `FFPROBE_PATH`).
+- **Dựng thẻ 1080p & quay demo:** `playwright`, `Pillow`, `qrcode[pil]`, `numpy`.
+- **Slide `.pptx`:** `python-pptx`, tùy chọn `pywin32` hoặc LibreOffice `soffice` cho `preview`.
+- **Giọng đọc TTS:** `VIENEU_SRC_DIR` (VieNeu-TTS 48kHz cục bộ) hoặc gói `edge-tts`.

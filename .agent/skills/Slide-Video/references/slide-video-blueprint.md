@@ -63,6 +63,35 @@
 - [ ] Mã QR GitHub/Demo đủ lớn, nền trắng viền rõ, quét được bằng điện thoại.
 
 ### Video (`.mp4`)
+- [ ] Có đủ 6 khối nội dung bắt buộc: Intro chào mừng, Giới thiệu thành viên, Tổng quan kiến trúc, Demo từng chức năng, Mời gọi đóng góp/QR, và Outro tổng kết & cảm ơn.
 - [ ] `video_tools.py verify` đạt `[PASS]`: `1920×1080`, `30 fps`, `48000 Hz`, `|Δ A/V| <= 0.05s`.
-- [ ] Âm lượng lời bình đồng đều giữa tất cả phân cảnh, không vỡ tiếng, không mất âm cuối câu.
-- [ ] Kiểm tra 5 khung hình đại diện: không màn hình đen, không lỗi font tiếng Việt, không cắt mép giao diện.
+- [ ] Có phụ đề tiếng Việt (ASS) rõ nét, thanh nhãn bước góc trên trái (`Step Badge`) ở các cảnh demo, chuyển cảnh `xfade 0.45s` mượt.
+- [ ] Âm lượng lời bình đồng đều (nhạc nền có Auto-Ducking hạ xuống khi đọc), không vỡ tiếng, không mất âm cuối câu.
+- [ ] Kiểm tra 6 khung hình đại diện (Intro, Team, Overview, Demo, QR CTA, Outro): không màn hình đen, không lỗi font tiếng Việt, không cắt mép giao diện.
+
+---
+
+## 5. Cấu trúc `timeline_events.json` (Hỗ trợ Smooth Cosine Zoom & Click SFX)
+
+```json
+{
+  "segments": [
+    {
+      "id": "seg_04",
+      "key": "demo_01",
+      "source_video": "raw_captures/raw_seg04.webm",
+      "trim_start": 0.25,
+      "duration": 18.5,
+      "vo_offset_in_seg": 0.35,
+      "clicks": [
+        { "t": 2.4 },
+        { "t": 7.8 }
+      ],
+      "zooms": [
+        { "start": 3.0, "end": 8.5, "scale": 1.35, "cx": 1120, "cy": 540 }
+      ]
+    }
+  ]
+}
+```
+- Nếu dùng ảnh chụp tĩnh Full HD thay cho video quay live, thay `"source_video"` bằng `"source_image": "raw_captures/seg_04_demo_01.png"` — lệnh `video_tools.py render-master` tự động hỗ trợ cả hai loại nguồn trong cùng một video.
