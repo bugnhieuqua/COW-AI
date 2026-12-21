@@ -17,10 +17,10 @@
     "license": "Apache License 2.0",
     "logo_path": "",
     "members": [
-      { "name": "Thành viên 1", "id": "MSV01", "role": "Nhóm trưởng · Kiến trúc & Backend" },
-      { "name": "Thành viên 2", "id": "MSV02", "role": "Giao diện Frontend & UX/UI" },
-      { "name": "Thành viên 3", "id": "MSV03", "role": "Tính năng mở rộng & Tích hợp" },
-      { "name": "Thành viên 4", "id": "MSV04", "role": "Kiểm thử, Bảo mật & Báo cáo" }
+      { "name": "Thành viên 1" },
+      { "name": "Thành viên 2" },
+      { "name": "Thành viên 3" },
+      { "name": "Thành viên 4" }
     ],
     "overview_points": [
       { "title": "Bài toán đặt ra", "desc": "Nêu 1–2 hạn chế thực tế sản phẩm giải quyết." },
@@ -64,10 +64,9 @@
       "badge": "GIỚI THIỆU THÀNH VIÊN THỰC HIỆN",
       "show_badge": false,
       "card": { "type": "team" },
-      "tts_text": "Nhóm thực hiện gồm bốn thành viên cùng phân công rõ ràng từng mảng từ kiến trúc, giao diện, tích hợp tính năng đến kiểm thử và báo cáo.",
+      "tts_text": "Nhóm thực hiện gồm bốn thành viên: Thành viên một, Thành viên hai, Thành viên ba và Thành viên bốn.",
       "captions": [
-        "Giới thiệu đội ngũ thực hiện và phân công nhiệm vụ từng thành viên trong dự án.",
-        "Phối hợp xuyên suốt từ thiết kế, lập trình đến kiểm thử và bàn giao."
+        "Thành viên thực hiện: Thành viên 1 · Thành viên 2 · Thành viên 3 · Thành viên 4."
       ],
       "sfx_cues": [
         { "type": "hit", "offset": 1.2, "gain": 0.15 }

@@ -5,7 +5,7 @@
 | Slide | Mục tiêu | Nội dung gọn (<= 45 từ) | Hình ảnh đề xuất |
 | :---: | :--- | :--- | :--- |
 | **01** | Trang bìa | Tên đề tài, tên sản phẩm, nhóm thực hiện, lớp/khoa, GVHD, thời gian | Logo dự án + phong cách mẫu gốc |
-| **02** | Giới thiệu nhóm | Danh sách thành viên, MSV, vai trò chính từng người | Thẻ nhân sự / phân công 4 cột |
+| **02** | Giới thiệu nhóm | Chỉ nêu gọn Họ tên từng thành viên và GVHD (không dài dòng) | Thẻ tên thành viên gọn đẹp |
 | **03** | Đặt vấn đề | 3–4 hạn chế thực tế của giải pháp hiện có | Biểu tượng/thẻ trực quan ngắn |
 | **04** | Mục tiêu & Giải pháp | Mục tiêu cốt lõi sản phẩm giải quyết | Sơ đồ tóm tắt 1 nhìn |
 | **05** | So sánh giải pháp | Bảng 4–5 tiêu chí so với công cụ phổ biến | Bảng gọn ít chữ, tô nổi cột dự án |
@@ -25,7 +25,7 @@
 ## 2. Dàn ý chuẩn 10–13 phân cảnh Video Demo Full HD (3–5 phút)
 
 1. **Intro chào mừng (12–18s):** Tên đề tài, tên sản phẩm, trường/khoa và thông điệp ngắn.
-2. **Giới thiệu nhóm thực hiện (15–20s):** Tên từng thành viên, vai trò và GVHD.
+2. **Giới thiệu thành viên (5–10s):** Nêu gọn Họ tên từng thành viên (và GVHD nếu có), không đọc dài dòng phần phân công.
 3. **Bối cảnh & Bài toán (15–20s):** Vì sao cần xây dựng sản phẩm này.
 4. **Kiến trúc & Công nghệ chính (18–25s):** Sơ đồ kiến trúc tổng quan + công nghệ nền.
 5. **Demo 1 — Giao diện chính & Xác thực (20–30s):** Đăng nhập, Dark/Light Mode, thao tác cơ bản.

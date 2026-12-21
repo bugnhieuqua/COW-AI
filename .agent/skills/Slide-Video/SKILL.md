@@ -16,7 +16,7 @@ Kỹ năng **Slide-Video** chuẩn hóa trọn bộ quy trình sản xuất **Sl
 1. **Video Demo BẮT BUỘC đủ 6 khối nội dung (Cấm cắt bỏ phần Mở đầu / Tổng quan / Thành viên / Kết thúc):**
    Mọi video demo sản phẩm/đồ án dựng bằng skill này **phải có đầy đủ 6 khối** (trừ khi người dùng ghi rõ bỏ khối nào):
    - **Khối 1 — Intro chào mừng (`intro`):** Tên sản phẩm, tên đề tài, trường/khoa/đơn vị, GVHD (nếu là đồ án), câu mô tả giá trị tổng quan.
-   - **Khối 2 — Giới thiệu thành viên / đội ngũ (`team`):** Thẻ giới thiệu từng thành viên (Họ tên, MSV/vai trò, mảng phụ trách chính).
+   - **Khối 2 — Giới thiệu thành viên / đội ngũ (`team`):** Giới thiệu ngắn gọn **Họ tên** từng thành viên (không dài dòng liệt kê mô tả công việc chi tiết từng người; giữ thời lượng gọn ~5–10 giây).
    - **Khối 3 — Giới thiệu tổng quan & Kiến trúc (`overview`):** Bài toán thực tế đặt ra, giải pháp tổng quan, ngăn xếp công nghệ & sơ đồ kiến trúc.
    - **Khối 4 — Demo sơ qua từng chức năng chính (`demo_01`..`demo_N`):** Quay trực tiếp trên ứng dụng đang chạy bằng Playwright (`1920×1080`) hoặc dùng ảnh chụp giao diện thật Full HD kèm zoom mượt vào vùng thao tác, có thanh nhãn bước (`Step Badge`) ở góc trên trái và phụ đề tiếng Việt.
    - **Khối 5 — Kết quả thực nghiệm & Mời gọi đóng góp Mã nguồn mở (`open_source_cta`):** Số liệu đo kiểm thật + giấy phép + **Mã QR GitHub/Demo** lớn dễ quét + các hạng mục mời cộng đồng đóng góp.

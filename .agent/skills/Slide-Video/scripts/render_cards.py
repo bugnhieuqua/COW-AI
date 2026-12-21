@@ -118,27 +118,27 @@ def build_team_html(meta: dict, accent: str, highlight: str) -> str:
     cols = min(4, max(1, len(members)))
     cards = []
     for idx, m in enumerate(members, 1):
+        name = m if isinstance(m, str) else m.get("name", "")
+        msv = "" if isinstance(m, str) else m.get("id", "")
         cards.append(f"""
         <div class="mcard">
           <div class="num">0{idx}</div>
-          <h3>{esc(m.get("name"))}</h3>
-          {f'<div class="msv">{esc(m.get("id"))}</div>' if m.get("id") else ''}
-          <p>{esc(m.get("role"))}</p>
+          <h3>{esc(name)}</h3>
+          {f'<div class="msv">{esc(msv)}</div>' if msv else ''}
         </div>""")
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>
     {base_css(accent, highlight)}
     .wrap {{ position:relative; z-index:2; height:100%; display:flex; flex-direction:column; justify-content:center; padding:72px 100px; }}
     h1 {{ font-size:56px; margin:20px 0 12px; }}
-    .sub {{ font-size:24px; color:#cbd5e1; margin:0 0 44px; }}
+    .sub {{ font-size:24px; color:#cbd5e1; margin:0 0 48px; }}
     .grid {{ display:grid; grid-template-columns:repeat({cols}, 1fr); gap:26px; }}
-    .mcard {{ background:rgba(255,255,255,.06); border:1px solid rgba(56,189,248,.32); border-top:6px solid {accent}; border-radius:22px; padding:32px 28px; }}
-    .num {{ font-size:20px; font-weight:800; color:{highlight}; margin-bottom:14px; }}
-    .mcard h3 {{ font-size:30px; margin:0 0 8px; color:#fff; }}
-    .msv {{ display:inline-block; font-size:19px; color:{accent}; font-weight:700; margin-bottom:14px; }}
-    .mcard p {{ font-size:21px; color:#cbd5e1; line-height:1.5; margin:0; }}
+    .mcard {{ background:rgba(255,255,255,.06); border:1px solid rgba(56,189,248,.32); border-top:6px solid {accent}; border-radius:22px; padding:44px 28px; text-align:center; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:240px; }}
+    .num {{ font-size:20px; font-weight:800; color:{highlight}; margin-bottom:16px; }}
+    .mcard h3 {{ font-size:32px; margin:0; color:#fff; line-height:1.3; }}
+    .msv {{ display:inline-block; font-size:20px; color:{accent}; font-weight:700; margin-top:12px; }}
     </style></head><body><div class="grid-bg"></div><div class="wrap fade-up">
-      <div class="pill-tag">ĐỘI NGŨ THỰC HIỆN</div>
-      <h1>Giới thiệu thành viên <span class="accent">{esc(meta.get("product_name", ""))}</span></h1>
+      <div class="pill-tag">THÀNH VIÊN THỰC HIỆN</div>
+      <h1>Nhóm thực hiện <span class="accent">{esc(meta.get("product_name", ""))}</span></h1>
       <div class="sub">{esc(meta.get("organization", ""))} {(' · ' + esc(meta.get("advisor"))) if meta.get("advisor") else ''}</div>
       <div class="grid">{''.join(cards)}</div>
     </div></body></html>"""
