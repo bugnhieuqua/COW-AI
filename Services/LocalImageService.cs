@@ -27,9 +27,9 @@ public class LocalImageService : IDisposable
     private Process? _managedServerProcess;
 
     public string BaseUrl => (_config["LocalImage:BaseUrl"] ?? "http://127.0.0.1:7860").TrimEnd('/');
-    public string ExecutablePath => _config["LocalImage:ExecutablePath"] ?? @"D:\LocalImageAI\bin\sd-server.exe";
-    public string ModelPath => _config["LocalImage:ModelPath"] ?? @"D:\LocalImageAI\models\sd_xl_turbo_1.0_fp16.safetensors";
-    public string VaePath => _config["LocalImage:VaePath"] ?? @"D:\LocalImageAI\models\sdxl_vae.safetensors";
+    public string ExecutablePath => _config["LocalImage:ExecutablePath"] ?? string.Empty;
+    public string ModelPath => _config["LocalImage:ModelPath"] ?? string.Empty;
+    public string VaePath => _config["LocalImage:VaePath"] ?? string.Empty;
     public bool AutoStart => !string.Equals(_config["LocalImage:AutoStart"], "false", StringComparison.OrdinalIgnoreCase);
     public int DefaultSteps => int.TryParse(_config["LocalImage:Steps"], out var s) && s > 0 ? s : 4;
     public float DefaultCfgScale => float.TryParse(_config["LocalImage:CfgScale"], System.Globalization.CultureInfo.InvariantCulture, out var c) && c >= 0 ? c : 1.0f;
@@ -217,7 +217,7 @@ public class LocalImageService : IDisposable
             {
                 FileName = ExecutablePath,
                 Arguments = string.Join(" ", argsList),
-                WorkingDirectory = Path.GetDirectoryName(ExecutablePath) ?? @"D:\LocalImageAI\bin",
+                WorkingDirectory = Path.GetDirectoryName(ExecutablePath) ?? AppContext.BaseDirectory,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = false,

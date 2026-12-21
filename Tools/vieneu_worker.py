@@ -5,6 +5,9 @@ import traceback
 
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+os.environ["HF_HUB_OFFLINE"] = "1"
+os.environ["TRANSFORMERS_OFFLINE"] = "1"
+os.environ["HF_DATASETS_OFFLINE"] = "1"
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -42,6 +45,21 @@ def main() -> int:
         })
         return 1
 
+    # Pre-cache preset voice embeddings để tăng tốc suy luận
+    voice_cache = {}
+    for vname in ["Hải Đăng", "Ngọc Huyền", "Thùy Dung", "Thái Sơn", "Quang Sơn"]:
+        try:
+            voice_cache[vname] = tts.get_preset_voice(vname)
+        except Exception:
+            pass
+
+    # Warmup graph ONNX session để lần gọi đầu tiên phản hồi siêu tốc (< 1s)
+    try:
+        warmup_voice = voice_cache.get("Hải Đăng") or tts.get_preset_voice("Hải Đăng")
+        _ = tts.infer(text="Xin chào", voice=warmup_voice)
+    except Exception:
+        pass
+
     emit({
         "event": "ready",
         "backend": getattr(tts, "backend", "v3turbo"),
@@ -75,10 +93,13 @@ def main() -> int:
             if out_dir:
                 os.makedirs(out_dir, exist_ok=True)
 
-            try:
-                voice_data = tts.get_preset_voice(voice_name)
-            except Exception:
-                voice_data = tts.get_preset_voice("Hải Đăng")
+            voice_data = voice_cache.get(voice_name)
+            if voice_data is None:
+                try:
+                    voice_data = tts.get_preset_voice(voice_name)
+                    voice_cache[voice_name] = voice_data
+                except Exception:
+                    voice_data = voice_cache.get("Hải Đăng") or tts.get_preset_voice("Hải Đăng")
 
             audio = tts.infer(text=text, voice=voice_data)
             tts.save(audio, output_path)

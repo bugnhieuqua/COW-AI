@@ -1,9 +1,42 @@
 /**
- * COW.AI - Client-Side Chat History Storage
- * Tiêu chí: Zero Hardcoded SQL - 100% Client-Side Privacy ("All chats are private")
+ * COW.AI - PostgreSQL Chat History Storage
+ * Tiêu chí: 100% CSDL PostgreSQL - Không dùng localStorage / SQLite
  */
 (function (global) {
   'use strict';
+
+  // Biến lưu trữ in-memory (không lưu vào localStorage)
+  let _sessions = [];
+  let _activeSessionId = null;
+  let _isInitialized = false;
+  let _pendingCreatePromise = null;
+
+  // Xóa sạch toàn bộ các key localStorage cũ liên quan đến chat và workspace để bảo mật tuyệt đối
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('cowai_chat_sessions');
+      localStorage.removeItem('cowai_active_session_id');
+      localStorage.removeItem('cowai_last_active_project_id');
+      localStorage.removeItem('cowai_pending_project_session');
+      localStorage.removeItem('cowai_last_attached_folder');
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.startsWith('cowai_chat_sessions_u') || k.startsWith('cowai_active_session_id_u')) {
+          localStorage.removeItem(k);
+        }
+      });
+    }
+  } catch (e) { }
+
+  function isUserAuthenticated() {
+    try {
+      return typeof document !== 'undefined' &&
+             document.body &&
+             document.body.dataset &&
+             document.body.dataset.isAuthenticated === 'true';
+    } catch {
+      return false;
+    }
+  }
 
   function getUserId() {
     try {
@@ -14,220 +47,337 @@
     return 'guest';
   }
 
-  function getSessionsKey() {
-    const uid = getUserId();
-    return uid && uid !== 'guest' ? 'cowai_chat_sessions_u' + uid : 'cowai_chat_sessions';
-  }
+  // Khởi tạo và nạp dữ liệu từ CSDL PostgreSQL qua REST API
+  async function initFromServer() {
+    if (!isUserAuthenticated()) {
+      _sessions = [];
+      _activeSessionId = null;
+      _isInitialized = true;
+      return [];
+    }
 
-  function getActiveIdKey() {
-    const uid = getUserId();
-    return uid && uid !== 'guest' ? 'cowai_active_session_id_u' + uid : 'cowai_active_session_id';
-  }
+    try {
+      const res = await fetch('/api/chat/sessions', {
+        headers: { 'Accept': 'application/json' }
+      });
 
-  function generateId() {
-    return 'sess_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 8);
+      if (!res.ok) {
+        _sessions = [];
+        _activeSessionId = null;
+        _isInitialized = true;
+        return [];
+      }
+
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        _sessions = data.map(function (s) {
+          const sid = s.id || s.Id;
+          const wsPath = s.workspacePath || s.WorkspacePath;
+          return {
+            id: sid,
+            kind: wsPath ? 'project' : 'chat',
+            title: s.title || s.Title || 'Đoạn chat mới',
+            createdAt: new Date(s.createdAt || s.CreatedAt || Date.now()).getTime(),
+            updatedAt: new Date(s.updatedAt || s.UpdatedAt || Date.now()).getTime(),
+            workspace: wsPath ? {
+              folderName: wsPath.split(/[\/\\]/).filter(Boolean).pop() || 'Workspace',
+              rootPath: wsPath,
+              sourceType: 'server_path',
+              fileCount: 0
+            } : null,
+            messages: []
+          };
+        });
+
+        if (_sessions.length > 0 && !_activeSessionId) {
+          _activeSessionId = _sessions[0].id;
+        }
+      } else {
+        _sessions = [];
+      }
+    } catch (err) {
+      console.warn('[ChatHistoryStore] Lỗi nạp sessions từ PostgreSQL:', err);
+      _sessions = [];
+    }
+
+    _isInitialized = true;
+    return _sessions;
   }
 
   function getSessions() {
-    try {
-      const raw = localStorage.getItem(getSessionsKey());
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      // Migration: phiên đã gắn thư mục theo thiết kế cũ được coi là Dự án riêng
-      parsed.forEach(function (s) {
-        if (!s.kind) s.kind = (s.workspace && s.workspace.folderName) ? 'project' : 'chat';
-      });
-      return parsed;
-    } catch (e) {
-      console.warn('[ChatHistoryStore] Lỗi đọc sessions từ localStorage:', e);
-      return [];
-    }
+    if (!isUserAuthenticated()) return [];
+    return _sessions;
   }
 
-  function saveSessions(sessions) {
-    try {
-      localStorage.setItem(getSessionsKey(), JSON.stringify(sessions));
-    } catch (e) {
-      console.warn('[ChatHistoryStore] Lỗi lưu sessions vào localStorage:', e);
-    }
+  function getChatSessions() {
+    if (!isUserAuthenticated()) return [];
+    return _sessions.filter(function (s) { return s.kind !== 'project'; });
   }
 
   function getActiveSessionId() {
-    try {
-      return localStorage.getItem(getActiveIdKey()) || null;
-    } catch {
-      return null;
-    }
+    if (!isUserAuthenticated()) return null;
+    return _activeSessionId;
   }
 
   function setActiveSessionId(id) {
-    try {
-      if (id) {
-        localStorage.setItem(getActiveIdKey(), id);
-      } else {
-        localStorage.removeItem(getActiveIdKey());
+    if (!isUserAuthenticated()) {
+      _activeSessionId = null;
+      return;
+    }
+    _activeSessionId = id ? (typeof id === 'string' && !isNaN(Number(id)) ? Number(id) : id) : null;
+  }
+
+  function getActiveSession() {
+    if (!isUserAuthenticated()) return null;
+    const activeId = getActiveSessionId();
+    if (!activeId) {
+      const chats = getChatSessions();
+      if (chats.length > 0) {
+        _activeSessionId = chats[0].id;
+        return chats[0];
       }
+      return null;
+    }
+    const found = _sessions.find(function (s) { return s.id === activeId || String(s.id) === String(activeId); });
+    return found || null;
+  }
+
+  function getSessionById(id) {
+    if (!isUserAuthenticated() || id === undefined || id === null) return null;
+    return _sessions.find(function (s) { return s.id === id || String(s.id) === String(id); }) || null;
+  }
+
+  // Tải chi tiết phiên chat và danh sách tin nhắn từ PostgreSQL
+  async function loadSessionDetails(sessionId) {
+    if (!isUserAuthenticated() || sessionId === undefined || sessionId === null) return null;
+    const sid = typeof sessionId === 'string' && !isNaN(Number(sessionId)) ? Number(sessionId) : (typeof sessionId === 'number' ? sessionId : null);
+    if (sid === null) return getSessionById(sessionId);
+
+    try {
+      const res = await fetch('/api/chat/sessions/' + sid);
+      if (!res.ok) return getSessionById(sessionId);
+      const data = await res.json();
+      let sess = getSessionById(sid);
+      const wsPath = data.workspacePath || data.WorkspacePath;
+      if (!sess) {
+        sess = {
+          id: data.id || data.Id,
+          kind: wsPath ? 'project' : 'chat',
+          title: data.title || data.Title || 'Đoạn chat',
+          createdAt: new Date(data.createdAt || data.CreatedAt || Date.now()).getTime(),
+          updatedAt: new Date(data.updatedAt || data.UpdatedAt || Date.now()).getTime(),
+          workspace: wsPath ? {
+            folderName: wsPath.split(/[\/\\]/).filter(Boolean).pop() || 'Workspace',
+            rootPath: wsPath,
+            sourceType: 'server_path',
+            fileCount: 0
+          } : null,
+          messages: []
+        };
+        _sessions.unshift(sess);
+      } else {
+        if (wsPath) {
+          sess.kind = 'project';
+          if (!sess.workspace) {
+            sess.workspace = {
+              folderName: wsPath.split(/[\/\\]/).filter(Boolean).pop() || 'Workspace',
+              rootPath: wsPath,
+              sourceType: 'server_path',
+              fileCount: 0
+            };
+          }
+        }
+      }
+
+      const msgArr = data.messages || data.Messages;
+      if (Array.isArray(msgArr)) {
+        sess.messages = msgArr.map(function (m) {
+          return {
+            id: m.id || m.Id,
+            role: m.role || m.Role,
+            content: m.content || m.Content,
+            model: m.model || m.Model,
+            metadataJson: m.metadataJson || m.MetadataJson,
+            timestamp: new Date(m.createdAt || m.CreatedAt || Date.now()).getTime()
+          };
+        });
+      }
+      return sess;
     } catch (e) {
-      console.warn('[ChatHistoryStore] Lỗi cập nhật active session ID:', e);
+      console.warn('[ChatHistoryStore] Lỗi tải chi tiết phiên từ PostgreSQL:', e);
+      return getSessionById(sessionId);
     }
   }
 
-  function createSession(title) {
-    const sessions = getSessions();
-    const newSession = {
-      id: generateId(),
-      kind: 'chat',
-      title: title || 'Đoạn chat mới',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      workspace: null,
-      messages: []
+  // Tạo phiên trò chuyện mới lưu vào PostgreSQL
+  async function createSession(title, workspacePath) {
+    if (!isUserAuthenticated()) {
+      return null;
+    }
+
+    const payload = {
+      title: title || 'Phiên trò chuyện mới',
+      workspacePath: workspacePath || null,
+      defaultModel: 'cow-ai:latest'
     };
-    sessions.unshift(newSession);
-    saveSessions(sessions);
-    setActiveSessionId(newSession.id);
-    return newSession;
+
+    try {
+      const res = await fetch('/api/chat/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        const created = await res.json();
+        const wsPath = created.workspacePath || created.WorkspacePath;
+        const newSession = {
+          id: created.id || created.Id,
+          kind: wsPath ? 'project' : 'chat',
+          title: created.title || created.Title || 'Phiên trò chuyện mới',
+          createdAt: new Date(created.createdAt || created.CreatedAt || Date.now()).getTime(),
+          updatedAt: new Date(created.updatedAt || created.UpdatedAt || Date.now()).getTime(),
+          workspace: wsPath ? {
+            folderName: wsPath.split(/[\/\\]/).filter(Boolean).pop() || 'Workspace',
+            rootPath: wsPath,
+            sourceType: 'server_path',
+            fileCount: 0
+          } : null,
+          messages: []
+        };
+        _sessions.unshift(newSession);
+        _activeSessionId = newSession.id;
+        return newSession;
+      }
+    } catch (e) {
+      console.warn('[ChatHistoryStore] Lỗi tạo session trên PostgreSQL:', e);
+    }
+    return null;
   }
 
-  function setSessionWorkspace(sessionId, workspaceObj) {
-    const sessions = getSessions();
-    const targetId = sessionId || getActiveSessionId();
-    const idx = sessions.findIndex(s => s.id === targetId);
-    if (idx === -1) return null;
-    sessions[idx].workspace = workspaceObj || null;
-    sessions[idx].updatedAt = Date.now();
-    saveSessions(sessions);
-    return sessions[idx];
+  // Thêm tin nhắn và lưu vào PostgreSQL
+  async function addMessage(role, content, model, metadataJson) {
+    if (!isUserAuthenticated()) return null;
+
+    let session = getActiveSession();
+    if (!session) {
+      if (!_pendingCreatePromise) {
+        const title = role === 'user' && content ? content.slice(0, 35).trim() + '...' : 'Phiên trò chuyện mới';
+        _pendingCreatePromise = createSession(title).finally(function () {
+          _pendingCreatePromise = null;
+        });
+      }
+      session = await _pendingCreatePromise;
+    }
+
+    if (!session) return null;
+
+    const newMsg = {
+      role: role,
+      content: content,
+      model: model || null,
+      metadataJson: metadataJson || null,
+      timestamp: Date.now()
+    };
+    if (!session.messages) session.messages = [];
+    session.messages.push(newMsg);
+    session.updatedAt = Date.now();
+
+    if (session.messages.length === 1 && role === 'user') {
+      const firstLine = content.split('\n')[0].trim();
+      session.title = firstLine.length > 35 ? firstLine.slice(0, 35) + '...' : firstLine;
+    }
+
+    // Gửi bất đồng bộ lên CSDL PostgreSQL
+    try {
+      fetch('/api/chat/sessions/' + session.id + '/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role: role,
+          content: content,
+          model: model || null,
+          metadataJson: metadataJson || null
+        })
+      }).catch(err => console.warn('[ChatHistoryStore] Lỗi lưu tin nhắn vào PostgreSQL:', err));
+    } catch (e) { }
+
+    return session;
+  }
+
+  // Cập nhật thư mục Workspace gắn với phiên chat lên PostgreSQL
+  async function setSessionWorkspace(sessionId, workspaceObj) {
+    if (!isUserAuthenticated()) return null;
+    const sid = sessionId || getActiveSessionId();
+    if (!sid) return null;
+
+    const sess = getSessionById(sid);
+    if (sess) {
+      sess.kind = workspaceObj ? 'project' : 'chat';
+      sess.workspace = workspaceObj || null;
+      sess.updatedAt = Date.now();
+    }
+
+    const wsPath = workspaceObj ? (workspaceObj.rootPath || workspaceObj.RootPath || null) : null;
+    const numericId = typeof sid === 'string' && !isNaN(Number(sid)) ? Number(sid) : (typeof sid === 'number' ? sid : null);
+    if (numericId !== null) {
+      try {
+        await fetch('/api/chat/sessions/' + numericId + '/workspace', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ workspacePath: wsPath })
+        });
+      } catch (e) {
+        console.warn('[ChatHistoryStore] Lỗi cập nhật workspace lên PostgreSQL:', e);
+      }
+    }
+
+    return sess;
   }
 
   function getSessionWorkspace(sessionId) {
+    if (!isUserAuthenticated()) return null;
     const targetId = sessionId || getActiveSessionId();
     if (!targetId) return null;
     const sess = getSessionById(targetId);
     return sess ? (sess.workspace || null) : null;
   }
 
-  function getChatSessions() {
-    return getSessions().filter(function (s) { return s.kind !== 'project'; });
-  }
+  // Xóa phiên chat khỏi CSDL PostgreSQL
+  async function deleteSession(id) {
+    if (!id) return [];
+    const sid = typeof id === 'string' && !isNaN(Number(id)) ? Number(id) : id;
 
-  function newProjectSessionId() {
-    return 'proj_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 8);
-  }
+    // Optimistic removal: xóa ngay lập tức khỏi mảng in-memory
+    _sessions = _sessions.filter(function (s) { return s.id !== sid && String(s.id) !== String(sid); });
 
-  // Dự án là phiên RIÊNG (kind=project), có lịch sử riêng, không xuất hiện trong "Gần đây"
-  function createProjectSession(id, title, workspaceObj) {
-    const sessions = getSessions();
-    const existing = sessions.find(function (s) { return s.id === id; });
-    if (existing) {
-      existing.kind = 'project';
-      existing.workspace = workspaceObj || existing.workspace || null;
-      existing.title = title || existing.title;
-      existing.updatedAt = Date.now();
-      saveSessions(sessions);
-      setActiveSessionId(id);
-      return existing;
+    if (_activeSessionId === sid || String(_activeSessionId) === String(sid)) {
+      const chatsLeft = getChatSessions();
+      _activeSessionId = chatsLeft.length > 0 ? chatsLeft[0].id : null;
     }
-    const proj = {
-      id: id,
-      kind: 'project',
-      title: title || 'Dự án',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      workspace: workspaceObj || null,
-      messages: []
-    };
-    sessions.unshift(proj);
-    saveSessions(sessions);
-    setActiveSessionId(id);
-    return proj;
-  }
 
-  function getActiveSession() {
-    const activeId = getActiveSessionId();
-    const sessions = getSessions();
-    const chats = sessions.filter(function (s) { return s.kind !== 'project'; });
-    if (!activeId) {
-      if (chats.length > 0) {
-        setActiveSessionId(chats[0].id);
-        return chats[0];
-      }
-      return null;
-    }
-    const found = sessions.find(s => s.id === activeId);
-    if (!found && chats.length > 0) {
-      setActiveSessionId(chats[0].id);
-      return chats[0];
-    }
-    return found || null;
-  }
-
-  function getSessionById(id) {
-    const sessions = getSessions();
-    return sessions.find(s => s.id === id) || null;
-  }
-
-  function addMessage(role, content, model) {
-    let session = getActiveSession();
-    const sessions = getSessions();
-
-    if (!session) {
-      session = {
-        id: generateId(),
-        title: (role === 'user' && content) ? content.slice(0, 35).trim() + '...' : 'Đoạn chat mới',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        messages: []
-      };
-      sessions.unshift(session);
-      setActiveSessionId(session.id);
-    } else {
-      const idx = sessions.findIndex(s => s.id === session.id);
-      if (idx !== -1) {
-        session = sessions[idx];
+    if (isUserAuthenticated()) {
+      try {
+        await fetch('/api/chat/sessions/' + sid, {
+          method: 'DELETE'
+        });
+      } catch (e) {
+        console.warn('[ChatHistoryStore] Lỗi xóa phiên trên PostgreSQL:', e);
       }
     }
 
-    const newMsg = {
-      role: role,
-      content: content,
-      model: model || null,
-      timestamp: Date.now()
-    };
-
-    session.messages.push(newMsg);
-    session.updatedAt = Date.now();
-
-    // Tự động cập nhật tiêu đề nếu đây là câu hỏi đầu tiên của người dùng
-    if (session.messages.length === 1 && role === 'user') {
-      const firstLine = content.split('\n')[0].trim();
-      session.title = firstLine.length > 35 ? firstLine.slice(0, 35) + '...' : firstLine;
-    }
-
-    saveSessions(sessions);
-    return session;
+    return _sessions;
   }
 
-  function deleteSession(id) {
-    let sessions = getSessions();
-    sessions = sessions.filter(s => s.id !== id);
-    saveSessions(sessions);
-
-    if (getActiveSessionId() === id) {
-      const chatsLeft = sessions.filter(function (s) { return s.kind !== 'project'; });
-      if (chatsLeft.length > 0) {
-        setActiveSessionId(chatsLeft[0].id);
-      } else {
-        setActiveSessionId(null);
-      }
+  async function clearAllSessions() {
+    if (!isUserAuthenticated()) return;
+    for (const s of _sessions) {
+      try {
+        await fetch('/api/chat/sessions/' + s.id, { method: 'DELETE' });
+      } catch { }
     }
-    return sessions;
-  }
-
-  function clearAllSessions() {
-    saveSessions([]);
-    setActiveSessionId(null);
+    _sessions = [];
+    _activeSessionId = null;
   }
 
   function exportSessionToMarkdown(id) {
@@ -263,8 +413,40 @@
     URL.revokeObjectURL(url);
   }
 
+  function newProjectSessionId() {
+    return 'proj_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 8);
+  }
+
+  async function createProjectSession(id, title, workspaceObj) {
+    if (!isUserAuthenticated()) return null;
+    const sid = id || _activeSessionId;
+    let sess = sid ? getSessionById(sid) : null;
+    const wsPath = workspaceObj ? (workspaceObj.rootPath || workspaceObj.RootPath || null) : null;
+
+    // Nếu server vừa tạo ChatSession (ID số) mà mảng _sessions chưa có, hãy tải chi tiết từ server trước thay vì tạo bản ghi trùng
+    if (!sess && sid && !isNaN(Number(sid))) {
+      sess = await loadSessionDetails(sid);
+    }
+
+    if (!sess) {
+      sess = await createSession(title || ('Dự án: ' + (workspaceObj?.folderName || 'Mới')), wsPath);
+    }
+
+    if (sess) {
+      sess.kind = 'project';
+      sess.workspace = workspaceObj || null;
+      sess.updatedAt = Date.now();
+      _activeSessionId = sess.id;
+      if (wsPath) {
+        await setSessionWorkspace(sess.id, workspaceObj);
+      }
+    }
+    return sess;
+  }
+
   // Export module to global window
   global.CowAiHistoryStore = {
+    initFromServer,
     getSessions,
     getChatSessions,
     newProjectSessionId,
@@ -274,6 +456,7 @@
     createSession,
     getActiveSession,
     getSessionById,
+    loadSessionDetails,
     setSessionWorkspace,
     getSessionWorkspace,
     addMessage,

@@ -4406,6 +4406,59 @@ html.light .agent-approval-card__preview {
   color: #64748b;
 }
 
+.cow-sidebar__empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 0.85rem 0.65rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 0.25rem 0;
+}
+
+.cow-sidebar__empty-icon {
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.cow-sidebar__empty-text {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.cow-sidebar__empty-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #38bdf8;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  width: 100%;
+}
+
+.cow-sidebar__empty-btn:hover {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+}
+
+.cow-sidebar__empty-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+
 .cow-sidebar__project-item {
   display: flex;
   align-items: center;
@@ -4635,4 +4688,25 @@ html.light .cow-sidebar__ctrl-btn {
   background: #f8fafc;
   border-color: #cbd5e1;
   color: #0f172a;
+}
+
+html.light .cow-sidebar__empty-card {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+html.light .cow-sidebar__empty-text {
+  color: #64748b;
+}
+
+html.light .cow-sidebar__empty-btn {
+  background: rgba(2, 132, 199, 0.1);
+  border-color: rgba(2, 132, 199, 0.3);
+  color: #0284c7;
+}
+
+html.light .cow-sidebar__empty-btn:hover {
+  background: rgba(2, 132, 199, 0.18);
+  border-color: rgba(2, 132, 199, 0.5);
+  color: #0369a1;
 }

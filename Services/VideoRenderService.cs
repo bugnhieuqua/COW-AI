@@ -45,9 +45,9 @@ public class VideoRenderService : IVideoRenderService
         _logger = logger;
 
         _ffmpegPath = ResolveBinary(_config["AutoVideo:FfmpegPath"], "ffmpeg.exe", "ffmpeg");
-        _bgmPath = ResolveStudioAsset("audio", "bgm_48k.wav", _config["AutoVideo:BgmPath"], @"G:\Video\auto-compare-video\audio\bgm_48k.wav");
-        _whooshPath = ResolveStudioAsset("audio", "whoosh_48k.wav", null, @"G:\Video\auto-compare-video\audio\whoosh_48k.wav");
-        _hitPath = ResolveStudioAsset("audio", "hit_48k.wav", null, @"G:\Video\auto-compare-video\audio\hit_48k.wav");
+        _bgmPath = ResolveStudioAsset("audio", "bgm_48k.wav", _config["AutoVideo:BgmPath"]);
+        _whooshPath = ResolveStudioAsset("audio", "whoosh_48k.wav", null);
+        _hitPath = ResolveStudioAsset("audio", "hit_48k.wav", null);
     }
 
     private string ResolveBinary(string? configured, string exeName, string fallbackCommand)
@@ -55,8 +55,7 @@ public class VideoRenderService : IVideoRenderService
         var candidates = new[]
         {
             configured,
-            Path.Combine(_env.ContentRootPath, "Tools", "ffmpeg", exeName),
-            Path.Combine(@"G:\Video\ffmpeg\bin", exeName)
+            Path.Combine(_env.ContentRootPath, "Tools", "ffmpeg", exeName)
         };
         foreach (var path in candidates)
         {
@@ -65,13 +64,12 @@ public class VideoRenderService : IVideoRenderService
         return fallbackCommand;
     }
 
-    private string ResolveStudioAsset(string subDir, string fileName, string? configuredPath, string legacyPath)
+    private string ResolveStudioAsset(string subDir, string fileName, string? configuredPath)
     {
         var candidates = new[]
         {
             Path.Combine(_env.WebRootPath, "assets", "studio", subDir, fileName),
-            configuredPath,
-            legacyPath
+            configuredPath
         };
         foreach (var path in candidates)
         {
@@ -679,9 +677,10 @@ public class VideoRenderService : IVideoRenderService
         sb.AppendLine();
         sb.AppendLine("[V4+ Styles]");
         sb.AppendLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding");
-        sb.AppendLine($"Style: Bottom,Be Vietnam Pro,{fontSize},&H00FFFFFF,&H000000FF,&H00121216,&H9609090B,1,0,0,0,100,100,0,0,3,14,0,2,60,60,{marginV},1");
-        sb.AppendLine($"Style: Top,Be Vietnam Pro,{fontSize},&H00FFFFFF,&H000000FF,&H00121216,&H9609090B,1,0,0,0,100,100,0,0,3,14,0,8,60,60,{marginV},1");
-        sb.AppendLine($"Style: Center,Be Vietnam Pro,{fontSize},&H00FFFFFF,&H000000FF,&H00121216,&H9609090B,1,0,0,0,100,100,0,0,3,14,0,5,60,60,40,1");
+        // Khung chữ vàng nhạt #FFF6C9, viền #FFE082, chữ đen #1F1F1F chuẩn Nen.md
+        sb.AppendLine($"Style: Bottom,Be Vietnam Pro,{fontSize},&H001F1F1F,&H000000FF,&H0082E0FF,&H00C9F6FF,1,0,0,0,100,100,0,0,3,14,0,2,60,60,{marginV},1");
+        sb.AppendLine($"Style: Top,Be Vietnam Pro,{fontSize},&H001F1F1F,&H000000FF,&H0082E0FF,&H00C9F6FF,1,0,0,0,100,100,0,0,3,14,0,8,60,60,{marginV},1");
+        sb.AppendLine($"Style: Center,Be Vietnam Pro,{fontSize},&H001F1F1F,&H000000FF,&H0082E0FF,&H00C9F6FF,1,0,0,0,100,100,0,0,3,14,0,5,60,60,40,1");
         sb.AppendLine();
         sb.AppendLine("[Events]");
         sb.AppendLine("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text");
@@ -739,7 +738,8 @@ public class VideoRenderService : IVideoRenderService
 
     private async Task<bool> GeneratePlaceholderImageAsync(string outputPath, int width, int height, string label)
     {
-        var args = $"-y -f lavfi -i color=c=0x0D0A1A:s={width}x{height}:d=1 -frames:v 1 \"{outputPath}\"";
+        // Chuẩn Nen.md: Nền hồng nhạt #FFE4EC
+        var args = $"-y -f lavfi -i color=c=0xFFE4EC:s={width}x{height}:d=1 -frames:v 1 \"{outputPath}\"";
         var (code, _) = await RunProcessAsync(_ffmpegPath, args);
         return code == 0;
     }

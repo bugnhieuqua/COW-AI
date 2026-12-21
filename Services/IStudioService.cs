@@ -5,7 +5,7 @@ namespace COW_AI.Services;
 
 public interface IStudioService
 {
-    Task<Project> CreateProjectAsync(int? userId, string title, string? description, string? voice, string? aspectRatio = "16:9", bool isAspectLocked = false);
+    Task<Project> CreateProjectAsync(int? userId, string title, string? description, string? voice, string? aspectRatio = "16:9", bool isAspectLocked = false, string? videoType = "sequential");
     Task<Project?> GetProjectAsync(int projectId);
     Task<Project?> SaveProjectSourceAsync(int projectId, string? sourceFileName, string? sourceContent, List<string>? avatarUrls);
     Task<List<string>?> UpdateProjectAvatarsAsync(int projectId, List<string> avatarUrls);

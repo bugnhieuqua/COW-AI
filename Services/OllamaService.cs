@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -15,16 +16,127 @@ public class OllamaService
     private readonly string _defaultModel;
     private readonly string _localDefaultModel;
 
+    private static readonly SemaphoreSlim _ollamaStartLock = new(1, 1);
+    private static DateTime _lastOllamaCheckTime = DateTime.MinValue;
+    private static bool _lastOllamaOnline = false;
+
     public OllamaService(HttpClient http, IConfiguration config, ILogger<OllamaService>? logger = null)
     {
         _http = http;
         _config = config;
         _logger = logger;
 
-        _cloudBaseUrl = config["Ollama:BaseUrl"] ?? "https://ollama.com/v1";
-        _localBaseUrl = config["Ollama:FallbackLocalUrl"] ?? "http://localhost:11434/v1";
-        _defaultModel = config["Ollama:DefaultModel"] ?? "gpt-oss:20b";
+        _cloudBaseUrl = config["Ollama:BaseUrl"] ?? "https://ollama.com/";
+        _localBaseUrl = config["Ollama:FallbackLocalUrl"] ?? "http://localhost:11434/";
+        _defaultModel = config["Ollama:DefaultModel"] ?? "cow-ai:latest";
         _localDefaultModel = config["Ollama:LocalDefaultModel"] ?? "cow-ai:latest";
+    }
+
+    /// <summary>
+    /// Đảm bảo Ollama daemon (localhost:11434) đang chạy.
+    /// Nếu chưa chạy, tự động khởi động 'ollama serve' ngầm và đợi sẵn sàng.
+    /// </summary>
+    public static async Task<bool> EnsureOllamaRunningAsync(ILogger? logger = null, CancellationToken ct = default)
+    {
+        if (_lastOllamaOnline && (DateTime.UtcNow - _lastOllamaCheckTime) < TimeSpan.FromSeconds(10))
+        {
+            return true;
+        }
+
+        await _ollamaStartLock.WaitAsync(ct);
+        try
+        {
+            if (_lastOllamaOnline && (DateTime.UtcNow - _lastOllamaCheckTime) < TimeSpan.FromSeconds(5))
+            {
+                return true;
+            }
+
+            if (await IsOllamaRespondingAsync(ct))
+            {
+                _lastOllamaOnline = true;
+                _lastOllamaCheckTime = DateTime.UtcNow;
+                return true;
+            }
+
+            var exePath = ResolveOllamaExePath();
+            if (string.IsNullOrWhiteSpace(exePath) ||
+                (!exePath.Equals("ollama", StringComparison.OrdinalIgnoreCase) && !File.Exists(exePath)))
+            {
+                logger?.LogWarning("Không tìm thấy tệp thực thi ollama.exe để tự động khởi động.");
+                _lastOllamaOnline = false;
+                return false;
+            }
+
+            logger?.LogInformation("Đang tự động khởi chạy Ollama daemon: {ExePath} serve", exePath);
+            var psi = new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = "serve",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = false,
+                RedirectStandardError = false
+            };
+
+            try
+            {
+                Process.Start(psi);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError(ex, "Lỗi khi gọi tiến trình khởi động Ollama: {Message}", ex.Message);
+                return false;
+            }
+
+            var sw = Stopwatch.StartNew();
+            while (sw.Elapsed < TimeSpan.FromSeconds(8) && !ct.IsCancellationRequested)
+            {
+                await Task.Delay(500, ct);
+                if (await IsOllamaRespondingAsync(ct))
+                {
+                    logger?.LogInformation("Ollama daemon đã sẵn sàng sau {ElapsedMs}ms", sw.ElapsedMilliseconds);
+                    _lastOllamaOnline = true;
+                    _lastOllamaCheckTime = DateTime.UtcNow;
+                    return true;
+                }
+            }
+
+            _lastOllamaOnline = false;
+            return false;
+        }
+        finally
+        {
+            _ollamaStartLock.Release();
+        }
+    }
+
+    private static async Task<bool> IsOllamaRespondingAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromMilliseconds(700));
+            using var client = new HttpClient { Timeout = TimeSpan.FromMilliseconds(700) };
+            using var resp = await client.GetAsync("http://127.0.0.1:11434/api/tags", cts.Token);
+            return resp.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? ResolveOllamaExePath()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var defaultPath = Path.Combine(localAppData, "Programs", "Ollama", "ollama.exe");
+        if (File.Exists(defaultPath)) return defaultPath;
+
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var pfPath = Path.Combine(programFiles, "Ollama", "ollama.exe");
+        if (File.Exists(pfPath)) return pfPath;
+
+        return "ollama";
     }
 
     /// <summary>
@@ -59,6 +171,7 @@ public class OllamaService
             "cow-ai-local" or "cow-ai" or "cow-ai:latest" => _localDefaultModel,
             "qwen25-coder" or "qwen2.5-coder" or "qwen2.5-coder:7b" => "qwen2.5-coder:7b",
             "qwen25-studio" or "qwen2.5" or "qwen2.5:7b" => "qwen2.5:7b",
+            "deepseek-local" or "deepseek" or "deepseek-r1" or "deepseek-r1:latest" => "deepseek-r1:latest",
             "gpt20-cloud" or "gpt20" or "gpt-oss-20b" => "gpt-oss:20b",
             "120b-cloud" or "120b" or "gpt-oss-120b" => "gpt-oss:120b",
             "mistral-nemo" or "neu" or "nemo" => "mistral-nemo:latest",
@@ -78,7 +191,8 @@ public class OllamaService
 
         return key is "cow-ai-local" or "cow-ai" or "cow-ai:latest"
                   or "qwen25-coder" or "qwen2.5-coder" or "qwen2.5-coder:7b"
-                  or "qwen25-studio" or "qwen2.5" or "qwen2.5:7b";
+                  or "qwen25-studio" or "qwen2.5" or "qwen2.5:7b"
+                  or "deepseek-local" or "deepseek-r1" or "deepseek-r1:latest";
     }
 
     /// <summary>
@@ -89,7 +203,7 @@ public class OllamaService
         try
         {
             var localRoot = _localBaseUrl.TrimEnd('/');
-            if (localRoot.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+            if (localRoot.EndsWith("/", StringComparison.OrdinalIgnoreCase))
             {
                 localRoot = localRoot[..^3];
             }
@@ -147,6 +261,11 @@ public class OllamaService
     {
         var (targetBaseUrl, apiKey) = GetEndpointAndAuth(customModel);
         var modelToUse = ResolveModel(customModel);
+
+        if (IsLocalOllamaModel(customModel) || targetBaseUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase) || targetBaseUrl.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase))
+        {
+            await EnsureOllamaRunningAsync(_logger, cancellationToken);
+        }
 
         var payloadDict = new Dictionary<string, object>
         {
@@ -319,7 +438,7 @@ public class OllamaService
         try
         {
             var localRoot = _localBaseUrl.TrimEnd('/');
-            if (localRoot.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+            if (localRoot.EndsWith("/", StringComparison.OrdinalIgnoreCase))
             {
                 localRoot = localRoot[..^3];
             }

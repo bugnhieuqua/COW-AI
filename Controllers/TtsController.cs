@@ -58,7 +58,7 @@ public class TtsController : ControllerBase
                 });
             }
 
-            Response.Headers.CacheControl = "no-cache";
+            Response.Headers.CacheControl = "public, max-age=86400";
             return File(audioBytes, contentType);
         }
         catch (OperationCanceledException)

@@ -142,24 +142,52 @@ public sealed class KodeWorkspaceAgentService
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var intent = _intentClassifier.Analyze(userPrompt);
+
+        // Fast-Path xác định 100% từ đĩa cứng cho câu hỏi thuần liệt kê tệp trong thư mục
+        // (Loại bỏ tuyệt đối ảo giác thêm tệp ảo như index.html/README.md và rò rỉ tên hàm fs_list)
+        if (intent.IsPureListingQuery)
+        {
+            var realCount = _ragService.CountRealWorkspaceFiles(workspace.RootPath);
+            await UpdateWorkspaceIndexStatsAsync(workspace.SessionId, realCount, cancellationToken);
+            yield return FormatSseAgentStep(
+                "end",
+                "fs_list",
+                "disk_ground_truth",
+                $"Đã đối chiếu trực tiếp ổ đĩa: {realCount} tệp hợp lệ trong `{workspace.FolderName}`.",
+                "Completed");
+            yield return FormatSseContentDelta(_ragService.BuildMarkdownDirectoryListing(workspace.RootPath, workspace.FolderName));
+            yield return "data: [DONE]\n\n";
+            yield break;
+        }
+
         var (provider, resolvedModel, providerLabel, isLocal) = ResolveProviderAndModel(uiModel, intent.Intent);
 
-        // Đảm bảo chỉ mục RAG sẵn sàng trước khi Agent chạy
-        if (!workspace.LastIndexedAt.HasValue || (DateTime.UtcNow - workspace.LastIndexedAt.Value) > TimeSpan.FromMinutes(10))
+        if (isLocal)
         {
-            yield return FormatSseAgentStep("info", "rag_index", "", $"Đang lập chỉ mục RAG cho `{workspace.FolderName}`...", null);
+            var isUp = await OllamaService.EnsureOllamaRunningAsync(_logger, cancellationToken);
+            if (!isUp)
+            {
+                yield return FormatSseAgentStep("error", "local_ai", "", "Không thể kết nối đến Ollama daemon (localhost:11434).", null);
+                yield return FormatSseContentDelta("\n\n> ⚠️ **Không thể kết nối Local AI (localhost:11434):** Hệ thống không phát hiện thấy dịch vụ Ollama đang chạy và không thể tự khởi động. Vui lòng kiểm tra lại ứng dụng Ollama hoặc mở terminal và chạy `ollama serve`.\n");
+                yield return "data: [DONE]\n\n";
+                yield break;
+            }
+        }
+
+        // Đảm bảo chỉ mục RAG sẵn sàng trước khi Agent chạy và đồng bộ đúng tổng số tệp thực tế trên đĩa
+        var liveDiskFileCount = _ragService.CountRealWorkspaceFiles(workspace.RootPath);
+        if (!workspace.LastIndexedAt.HasValue || (DateTime.UtcNow - workspace.LastIndexedAt.Value) > TimeSpan.FromMinutes(10) || workspace.FileCount != liveDiskFileCount)
+        {
+            yield return FormatSseAgentStep("info", "rag_index", "", $"Đang đồng bộ chỉ mục ({liveDiskFileCount} tệp thực tế) cho `{workspace.FolderName}`...", null);
             try
             {
-                var idxJson = await _ragService.IndexWorkspaceAsync(workspace.RootPath, cancellationToken);
-                using var doc = JsonDocument.Parse(idxJson);
-                if (doc.RootElement.TryGetProperty("fileCount", out var fc))
-                {
-                    await UpdateWorkspaceIndexStatsAsync(workspace.SessionId, fc.GetInt32(), cancellationToken);
-                }
+                await _ragService.IndexWorkspaceAsync(workspace.RootPath, cancellationToken);
+                await UpdateWorkspaceIndexStatsAsync(workspace.SessionId, liveDiskFileCount, cancellationToken);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Pre-index RAG thất bại cho {Root}", workspace.RootPath);
+                await UpdateWorkspaceIndexStatsAsync(workspace.SessionId, liveDiskFileCount, cancellationToken);
             }
         }
 
@@ -224,8 +252,20 @@ public sealed class KodeWorkspaceAgentService
         };
 
         Agent agent;
-        var agentMetaFile = Path.Combine(kodeStoreRoot, agentId, "meta.json");
-        if (File.Exists(agentMetaFile))
+        var agentStoreDir = Path.Combine(kodeStoreRoot, agentId);
+        var agentMetaFile = Path.Combine(agentStoreDir, "meta.json");
+        var fpFile = Path.Combine(agentStoreDir, "disk_fingerprint.txt");
+        var currentDiskFp = _ragService.ComputeWorkspaceDiskFingerprint(workspace.RootPath);
+        var savedDiskFp = File.Exists(fpFile) ? (await File.ReadAllTextAsync(fpFile, cancellationToken)).Trim() : string.Empty;
+        bool diskChangedOutside = File.Exists(agentMetaFile) && !string.Equals(savedDiskFp, currentDiskFp, StringComparison.Ordinal);
+
+        if (diskChangedOutside)
+        {
+            _logger.LogInformation("Phát hiện danh sách tệp trên đĩa của {Folder} đã thay đổi; làm mới ngữ cảnh Agent {AgentId} để tránh nhớ tệp cũ.", workspace.FolderName, agentId);
+            try { Directory.Delete(agentStoreDir, recursive: true); } catch { /* ignore */ }
+        }
+
+        if (File.Exists(agentMetaFile) && !diskChangedOutside)
         {
             try
             {
@@ -257,6 +297,13 @@ public sealed class KodeWorkspaceAgentService
         {
             agent = await Agent.CreateAsync(agentId, config, deps, cancellationToken);
         }
+
+        try
+        {
+            Directory.CreateDirectory(agentStoreDir);
+            await File.WriteAllTextAsync(fpFile, currentDiskFp, cancellationToken);
+        }
+        catch { /* non-fatal */ }
 
         var sseChannel = Channel.CreateUnbounded<string>();
         var pendingForRun = new ConcurrentBag<TaskCompletionSource<bool>>();
@@ -294,16 +341,19 @@ public sealed class KodeWorkspaceAgentService
             }
         });
 
-        var agentInputPrompt = userPrompt;
-        if (intent.IsMutating)
-        {
-            var currentFilesSnapshot = BuildQuickFileTreeSummary(workspace.RootPath);
-            agentInputPrompt = $@"{userPrompt}
+        var currentFilesSnapshot = BuildQuickFileTreeSummary(workspace.RootPath);
+        var currentFileCount = _ragService.CountRealWorkspaceFiles(workspace.RootPath);
+        var agentInputPrompt = intent.IsMutating
+            ? $@"{userPrompt}
 
-[TRẠNG THÁI TỆP THỰC TẾ TRÊN ĐĨA HIỆN TẠI (TRƯỚC LƯỢT NÀY)]:
+[TRẠNG THÁI TỆP THỰC TẾ TRÊN ĐĨA HIỆN TẠI - TỔNG {currentFileCount} TỆP]:
 {currentFilesSnapshot}
-BẮT BUỘC gọi tool trực tiếp (`safe_delete_to_trash`, `fs_write`, `fs_edit`, ...) tác động thật lên các tệp ở trên — không trả lời dựa theo lịch sử cũ và không tự bịa kết quả.";
-        }
+BẮT BUỘC gọi tool trực tiếp (`safe_delete_to_trash`, `fs_write`, `fs_edit`, ...) tác động thật lên các tệp ở trên — không trả lời dựa theo lịch sử cũ, không bịa tệp không tồn tại và không gợi ý người dùng tự gọi tên hàm nội bộ."
+            : $@"{userPrompt}
+
+[DANH SÁCH TỆP THỰC TẾ TRÊN ĐĨA HIỆN TẠI - TỔNG {currentFileCount} TỆP]:
+{currentFilesSnapshot}
+QUY TẮC BẮT BUỘC: Chỉ đề cập đúng các tệp có thật trong danh sách trên. Tuyệt đối KHÔNG tự bịa thêm tệp không tồn tại (như index.html, README.md nếu không có trong danh sách) và KHÔNG khuyên người dùng tự gọi các tên hàm nội bộ như `fs_list` hay `fs_read`.";
 
         string? preScanDupJson = null;
         if (intent.Intent == WorkspaceAgentIntent.DuplicateAuditCleanup)
@@ -433,11 +483,32 @@ HÃY HÀNH ĐỘNG NGAY: Dựa vào `exactDuplicateGroups` / `codeClones` ở tr
             try
             {
                 var firstTurnText = await ConsumeAgentTurnAsync(agentInputPrompt);
+                if (!intent.IsMutating)
+                {
+                    var hallucinatedFiles = DetectHallucinatedFileNames(firstTurnText, workspace.RootPath);
+                    var leakedInternalTool = RegexContainsInternalToolLeak(firstTurnText);
+                    if (hallucinatedFiles.Count > 0 || leakedInternalTool)
+                    {
+                        var realFiles = ListWorkspaceRelativeFiles(workspace.RootPath);
+                        var realInline = realFiles.Count == 0
+                            ? "(thư mục hiện đang trống)"
+                            : string.Join(", ", realFiles.Select(f => $"`{f}`"));
+                        var warnParts = new List<string>();
+                        if (hallucinatedFiles.Count > 0)
+                        {
+                            var fakeInline = string.Join(", ", hallucinatedFiles.Select(f => $"`{f}`"));
+                            warnParts.Add($"Các tệp {fakeInline} **không tồn tại** trên ổ đĩa.");
+                        }
+                        sseChannel.Writer.TryWrite(FormatSseContentDelta(
+                            $"\n\n> 🛡️ **Đối soát thực tế trên đĩa (`{workspace.FolderName}`):** {(warnParts.Count > 0 ? string.Join(" ", warnParts) + " " : "")}Hiện thư mục chỉ có chính xác **{realFiles.Count} tệp**: {realInline}."));
+                    }
+                }
                 if (intent.IsMutating && completedMutatingTools == 0)
                 {
                     var remainingFiles = ListWorkspaceRelativeFiles(workspace.RootPath);
                     bool shouldRetry = !intent.IsDestructive || remainingFiles.Count > 0 || IsConfirmationStall(firstTurnText);
 
+                    string retryTurnText = string.Empty;
                     if (shouldRetry)
                     {
                         var liveSummary = remainingFiles.Count == 0
@@ -461,7 +532,7 @@ CÁC TỆP THỰC TẾ VẪN CÒN TRÊN ĐĨA:
 {liveSummary}
 Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị nút phê duyệt nếu cần).";
 
-                        await ConsumeAgentTurnAsync(nudgePrompt, streamTextToUi: false);
+                        retryTurnText = await ConsumeAgentTurnAsync(nudgePrompt, streamTextToUi: false);
                     }
 
                     if (completedMutatingTools == 0)
@@ -520,6 +591,51 @@ Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị n�
                                 }
                             }
 
+                            if (completedMutatingTools == 0 && intent.Intent == WorkspaceAgentIntent.WriteCreate)
+                            {
+                                var extractedFiles = TryExtractMarkdownFileWrites(
+                                    string.IsNullOrWhiteSpace(retryTurnText) ? firstTurnText : (firstTurnText + "\n" + retryTurnText),
+                                    userPrompt ?? string.Empty);
+                                var writtenList = new List<string>();
+                                var fullRoot = Path.GetFullPath(workspace.RootPath).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+
+                                foreach (var (relPath, fileContent) in extractedFiles)
+                                {
+                                    try
+                                    {
+                                        var cleanRel = relPath.Replace('\\', '/').TrimStart('/');
+                                        if (string.IsNullOrWhiteSpace(cleanRel) || cleanRel.Contains("..")) continue;
+                                        var targetFull = Path.GetFullPath(Path.Combine(workspace.RootPath, cleanRel.Replace('/', Path.DirectorySeparatorChar)));
+                                        if (!targetFull.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) continue;
+
+                                        var parentDir = Path.GetDirectoryName(targetFull);
+                                        if (!string.IsNullOrEmpty(parentDir)) Directory.CreateDirectory(parentDir);
+
+                                        await File.WriteAllTextAsync(targetFull, fileContent, Encoding.UTF8, CancellationToken.None);
+                                        writtenList.Add(cleanRel);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        _logger.LogWarning(ex, "Lỗi auto fallback fs_write cho {Rel}", relPath);
+                                    }
+                                }
+
+                                if (writtenList.Count > 0)
+                                {
+                                    completedMutatingTools += writtenList.Count;
+                                    sseChannel.Writer.TryWrite(FormatSseAgentStep(
+                                        "end",
+                                        "fs_write",
+                                        "auto_fallback",
+                                        $"Đã tự động ghi {writtenList.Count} tệp từ mã nguồn phản hồi: {string.Join(", ", writtenList)}",
+                                        "Completed"));
+
+                                    var filesInline = string.Join(", ", writtenList.Take(10).Select(f => $"`{f}`"));
+                                    sseChannel.Writer.TryWrite(FormatSseContentDelta(
+                                        $"\n\n> 🛡️ **Tự động ghi tệp vào thư mục dự án:** Đã ghi thành công {writtenList.Count} tệp ({filesInline}) vào `{workspace.FolderName}`."));
+                                }
+                            }
+
                             if (completedMutatingTools == 0)
                             {
                                 var fileListInline = afterCheck.Count > 0
@@ -563,17 +679,17 @@ Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị n�
             await producerTask;
         }
 
-        // Cập nhật lại chỉ mục RAG nếu Agent vừa sửa/xóa/tạo file
+        // Cập nhật lại chỉ mục RAG & dấu vân tay đĩa nếu Agent vừa sửa/xóa/tạo file
         if (intent.IsMutating)
         {
             try
             {
-                var idxJson = await _ragService.IndexWorkspaceAsync(workspace.RootPath, CancellationToken.None);
-                using var doc = JsonDocument.Parse(idxJson);
-                if (doc.RootElement.TryGetProperty("fileCount", out var fc))
-                {
-                    await UpdateWorkspaceIndexStatsAsync(workspace.SessionId, fc.GetInt32(), CancellationToken.None);
-                }
+                await _ragService.IndexWorkspaceAsync(workspace.RootPath, CancellationToken.None);
+                var updatedCount = _ragService.CountRealWorkspaceFiles(workspace.RootPath);
+                await UpdateWorkspaceIndexStatsAsync(workspace.SessionId, updatedCount, CancellationToken.None);
+                var newFp = _ragService.ComputeWorkspaceDiskFingerprint(workspace.RootPath);
+                Directory.CreateDirectory(agentStoreDir);
+                await File.WriteAllTextAsync(fpFile, newFp, CancellationToken.None);
             }
             catch { /* non-fatal */ }
         }
@@ -596,9 +712,13 @@ Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị n�
             && !openRouterKey.Contains("placeholder", StringComparison.OrdinalIgnoreCase);
 
         var keyLower = (uiModel ?? "auto").Trim().ToLowerInvariant();
-        bool wantsLocal = keyLower.Contains("local") || keyLower.Contains("ollama") || keyLower.Contains("cow-ai") || keyLower == "auto";
+        
+        // Người dùng chỉ định ưu tiên cao nhất cho Local AI!
+        // Mọi tùy chọn auto, cow-ai, local, coder, deepseek hoặc khi không có Cloud API key -> dùng 100% Local AI.
+        bool explicitlyRequestedCloud = (keyLower is "gemini" or "omniroute" or "llama3" || keyLower.Contains("cloud"))
+            && hasValidOpenRouter;
 
-        if (!wantsLocal && hasValidOpenRouter)
+        if (explicitlyRequestedCloud)
         {
             var resolvedCloud = keyLower switch
             {
@@ -609,7 +729,7 @@ Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị n�
                 _ => uiModel!.Trim()
             };
 
-            var cloudBase = (_config["OpenRouter:BaseUrl"] ?? "https://openrouter.ai/api/v1").TrimEnd('/');
+            var cloudBase = (_config["OpenRouter:BaseUrl"] ?? "https://openrouter.ai/api/").TrimEnd('/');
             var provider = new ToolCallRecoveryModelProvider(
                 new OpenAIProvider(
                     new OpenAIOptions { ApiKey = openRouterKey!, BaseUrl = cloudBase, DefaultModel = resolvedCloud },
@@ -617,28 +737,102 @@ Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị n�
             return (provider, resolvedCloud, "OpenRouter Agent", false);
         }
 
-        // Dùng Local Ollama mặc định tại FallbackLocalUrl (http://localhost:11434/v1)
-        // Tránh gọi nhầm https://ollama.com/v1 khi không có API key cloud
+        // Dùng Local Ollama mặc định tại FallbackLocalUrl (http://localhost:11434/)
+        // Tránh gọi nhầm https://ollama.com/ khi không có API key cloud
         var configuredOllamaUrl = _config["Ollama:FallbackLocalUrl"];
         if (string.IsNullOrWhiteSpace(configuredOllamaUrl))
         {
-            var rawBase = _config["Ollama:BaseUrl"] ?? "http://localhost:11434/v1";
+            var rawBase = _config["Ollama:BaseUrl"] ?? "http://localhost:11434/";
             configuredOllamaUrl = rawBase.Contains("localhost", StringComparison.OrdinalIgnoreCase) || rawBase.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase)
                 ? rawBase
-                : "http://localhost:11434/v1";
+                : "http://localhost:11434/";
         }
 
         var ollamaBase = configuredOllamaUrl.TrimEnd('/');
-        var ollamaV1 = ollamaBase.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? ollamaBase : $"{ollamaBase}/v1";
-        var localModel = intent is WorkspaceAgentIntent.ExploreRead or WorkspaceAgentIntent.DuplicateAuditCleanup
-            ? "qwen2.5:7b"
-            : "qwen2.5-coder:7b";
+        var ollama = ollamaBase.EndsWith("/", StringComparison.OrdinalIgnoreCase) ? ollamaBase : $"{ollamaBase}/";
+        var localModel = keyLower switch
+        {
+            "deepseek-local" or "deepseek" or "deepseek-r1" => "deepseek-r1:latest",
+            "qwen25-studio" or "qwen2.5" => "qwen2.5:7b",
+            "qwen25-coder" or "qwen2.5-coder" => "qwen2.5-coder:7b",
+            // Ưu tiên qwen2.5-coder:7b cho tác vụ Agent cần gọi tool chính xác (tránh system prompt ép xuất Markdown của cow-ai:latest)
+            _ => intent == WorkspaceAgentIntent.ExploreRead ? "cow-ai:latest" : "qwen2.5-coder:7b"
+        };
 
         var localProvider = new ToolCallRecoveryModelProvider(
             new OpenAIProvider(
-                new OpenAIOptions { ApiKey = "ollama", BaseUrl = ollamaV1, DefaultModel = localModel },
+                new OpenAIOptions { ApiKey = "ollama", BaseUrl = ollama, DefaultModel = localModel },
                 _loggerFactory.CreateLogger<OpenAIProvider>()));
         return (localProvider, localModel, "COW.AI Local Agent", true);
+    }
+
+    private static List<(string RelPath, string Content)> TryExtractMarkdownFileWrites(string modelText, string userPrompt)
+    {
+        var results = new List<(string RelPath, string Content)>();
+        if (string.IsNullOrWhiteSpace(modelText)) return results;
+
+        var blockRegex = new System.Text.RegularExpressions.Regex(
+            @"```([a-zA-Z0-9_\-\.]*)\s*\r?\n([\s\S]*?)```",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
+        var fileHintRegex = new System.Text.RegularExpressions.Regex(
+            @"(?:^|[\s`""'(:])([a-zA-Z0-9_\-]+(?:/[a-zA-Z0-9_\-]+)*\.(?:html?|css|js|jsx|ts|tsx|cs|py|json|md|txt|sql|xml|ya?ml|razor|cshtml))\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        var matches = blockRegex.Matches(modelText);
+        if (matches.Count == 0) return results;
+
+        var usedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var promptFileMatch = fileHintRegex.Match(userPrompt ?? string.Empty);
+
+        foreach (System.Text.RegularExpressions.Match m in matches)
+        {
+            var lang = (m.Groups[1].Value ?? string.Empty).Trim().ToLowerInvariant();
+            var content = m.Groups[2].Value;
+            if (string.IsNullOrWhiteSpace(content) || lang == "json" && content.TrimStart().StartsWith("{\"name\""))
+                continue;
+
+            var prefixStart = Math.Max(0, m.Index - 220);
+            var prefixSlice = modelText.Substring(prefixStart, m.Index - prefixStart);
+            var hintMatches = fileHintRegex.Matches(prefixSlice);
+            string? resolvedPath = hintMatches.Count > 0 ? hintMatches[^1].Groups[1].Value.Trim() : null;
+
+            if (string.IsNullOrWhiteSpace(resolvedPath))
+            {
+                var firstLine = content.Split('\n', 2)[0];
+                var firstLineMatch = fileHintRegex.Match(firstLine);
+                if (firstLineMatch.Success)
+                {
+                    resolvedPath = firstLineMatch.Groups[1].Value.Trim();
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(resolvedPath) && matches.Count == 1)
+            {
+                if (promptFileMatch.Success)
+                {
+                    resolvedPath = promptFileMatch.Groups[1].Value.Trim();
+                }
+                else
+                {
+                    resolvedPath = lang switch
+                    {
+                        "html" or "htm" => "index.html",
+                        "css" => "style.css",
+                        "js" or "javascript" => "script.js",
+                        "py" or "python" => "main.py",
+                        "cs" or "csharp" => "Program.cs",
+                        _ => null
+                    };
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(resolvedPath) && usedPaths.Add(resolvedPath))
+            {
+                results.Add((resolvedPath, content.TrimEnd() + "\n"));
+            }
+        }
+
+        return results;
     }
 
     private static bool IsMutatingToolName(string? name) =>
@@ -663,7 +857,7 @@ Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị n�
                 lower.Contains("continue"));
     }
 
-    private static string BuildWorkspaceSystemPrompt(WorkspaceSession workspace, AgentIntentAnalysis intent)
+    private string BuildWorkspaceSystemPrompt(WorkspaceSession workspace, AgentIntentAnalysis intent)
     {
         var fileSummary = BuildQuickFileTreeSummary(workspace.RootPath);
         var autoApproveLine = workspace.AutoApprove
@@ -684,24 +878,51 @@ EXECUTION RULES:
 3. Deleting files is 100% safe and reversible via `.cowai_trash` (`safe_delete_to_trash`). Execute `safe_delete_to_trash(paths: [...], reason: ""..."")` directly on existing files (never `.cowai_trash`) without asking text questions first.
 4. Writing/updating files: execute `fs_write` / `fs_edit` with complete real content.
 5. Multi-step requests (e.g. delete files then create `index.html`): execute ALL required tool calls to completion first, then give a concise Vietnamese summary at the end.
+6. STRICT GROUND-TRUTH RULE: NEVER invent, assume, or list any filename that is NOT explicitly present in `CURRENT WORKSPACE FILES`, and NEVER tell the user to manually invoke internal tools like `fs_list`, `fs_read`, or `rag_search`.
 
 TASK INTENT ({intent.Intent}):
 {intent.GuidanceNote}";
     }
 
-    private static List<string> ListWorkspaceRelativeFiles(string rootPath)
+    private List<string> DetectHallucinatedFileNames(string responseText, string rootPath)
     {
-        if (!Directory.Exists(rootPath)) return [];
-        string[] ignored = ["node_modules", ".git", "bin", "obj", ".vs", ".cowai_trash", ".kode"];
-        return Directory.EnumerateFiles(rootPath, "*", SearchOption.AllDirectories)
-            .Select(f => Path.GetRelativePath(rootPath, f).Replace('\\', '/'))
-            .Where(rel => !rel.Split('/').Any(seg => ignored.Contains(seg, StringComparer.OrdinalIgnoreCase)))
-            .OrderBy(rel => rel, StringComparer.OrdinalIgnoreCase)
-            .Take(60)
-            .ToList();
+        if (string.IsNullOrWhiteSpace(responseText) || !Directory.Exists(rootPath)) return [];
+        var realFiles = ListWorkspaceRelativeFiles(rootPath);
+        var realFullSet = new HashSet<string>(realFiles, StringComparer.OrdinalIgnoreCase);
+        var realBaseSet = new HashSet<string>(realFiles.Select(f => Path.GetFileName(f)), StringComparer.OrdinalIgnoreCase);
+
+        var rx = new System.Text.RegularExpressions.Regex(
+            @"`([a-zA-Z0-9_\-\.\s\(\)]+\.(?:html?|css|js|jsx|ts|tsx|cs|py|json|md|txt|sql|xml|ya?ml|razor|cshtml|docx|pptx|xlsx|pdf))`",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        var fakes = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (System.Text.RegularExpressions.Match m in rx.Matches(responseText))
+        {
+            var candidate = m.Groups[1].Value.Trim().Replace('\\', '/');
+            if (string.IsNullOrWhiteSpace(candidate) || candidate.Contains("://")) continue;
+            var baseName = Path.GetFileName(candidate);
+            if (!realFullSet.Contains(candidate) && !realBaseSet.Contains(baseName) && seen.Add(candidate))
+            {
+                fakes.Add(candidate);
+            }
+        }
+        return fakes;
     }
 
-    private static string BuildQuickFileTreeSummary(string rootPath)
+    private static bool RegexContainsInternalToolLeak(string responseText)
+    {
+        if (string.IsNullOrWhiteSpace(responseText)) return false;
+        return System.Text.RegularExpressions.Regex.IsMatch(
+            responseText,
+            @"(sử\s+dụng\s+hàm|gọi\s+hàm|dùng\s+hàm|use\s+the\s+function)\s+`?(fs_list|fs_read|fs_glob|rag_search|fs_write|safe_delete_to_trash)`?",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
+    private List<string> ListWorkspaceRelativeFiles(string rootPath) =>
+        _ragService.ListRealWorkspaceFiles(rootPath, maxFiles: 60).Select(f => f.RelativePath).ToList();
+
+    private string BuildQuickFileTreeSummary(string rootPath)
     {
         try
         {
@@ -918,7 +1139,11 @@ TASK INTENT ({intent.Intent}):
             out List<(string Name, object Args, string ArgsJson)> calls)
         {
             calls = [];
-            var cleaned = raw.Trim();
+            var cleaned = System.Text.RegularExpressions.Regex.Replace(
+                raw ?? string.Empty,
+                @"<think>[\s\S]*?</think>",
+                string.Empty,
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
             cleaned = System.Text.RegularExpressions.Regex.Replace(cleaned, @"^```(?:json)?\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             cleaned = System.Text.RegularExpressions.Regex.Replace(cleaned, @"\s*```\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             cleaned = cleaned.Replace("<tool_call>", "").Replace("</tool_call>", "").Trim();
@@ -985,13 +1210,31 @@ TASK INTENT ({intent.Intent}):
         {
             call = default;
             if (el.ValueKind != JsonValueKind.Object) return false;
-            if (!el.TryGetProperty("name", out var nameProp) || nameProp.ValueKind != JsonValueKind.String) return false;
-            var name = nameProp.GetString();
+
+            // Hỗ trợ cả wrapper chuẩn OpenAI: {"type": "function", "function": {"name": "...", "arguments": ...}}
+            var targetEl = el;
+            if (!targetEl.TryGetProperty("name", out _) &&
+                !targetEl.TryGetProperty("tool", out _) &&
+                targetEl.TryGetProperty("function", out var fnWrapper) &&
+                fnWrapper.ValueKind == JsonValueKind.Object)
+            {
+                targetEl = fnWrapper;
+            }
+
+            string? name = null;
+            if (targetEl.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String)
+                name = nameProp.GetString();
+            else if (targetEl.TryGetProperty("tool", out var toolProp) && toolProp.ValueKind == JsonValueKind.String)
+                name = toolProp.GetString();
+
             if (string.IsNullOrWhiteSpace(name) || !validTools.Contains(name)) return false;
 
             object argsObj = new { };
             string argsJson = "{}";
-            if (el.TryGetProperty("arguments", out var argsProp) || el.TryGetProperty("input", out argsProp))
+            if (targetEl.TryGetProperty("arguments", out var argsProp) ||
+                targetEl.TryGetProperty("input", out argsProp) ||
+                targetEl.TryGetProperty("parameters", out argsProp) ||
+                targetEl.TryGetProperty("args", out argsProp))
             {
                 if (argsProp.ValueKind == JsonValueKind.String)
                 {

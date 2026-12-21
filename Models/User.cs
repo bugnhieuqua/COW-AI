@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace COW_AI.Models;
 
@@ -30,4 +31,13 @@ public class User
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? LastLoginAt { get; set; }
+
+    [JsonIgnore]
+    public ICollection<ChatSession> ChatSessions { get; set; } = new List<ChatSession>();
+
+    [JsonIgnore]
+    public ICollection<Project> Projects { get; set; } = new List<Project>();
+
+    [JsonIgnore]
+    public ICollection<WorkspaceSession> WorkspaceSessions { get; set; } = new List<WorkspaceSession>();
 }

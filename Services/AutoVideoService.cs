@@ -148,7 +148,7 @@ public class AutoVideoService : IAutoVideoService
                 ? "Chế độ Widescreen Kinetic B-Roll (Không hiển thị avatar)"
                 : "2D Host Avatar mặc định");
 
-        var titleText = !string.IsNullOrWhiteSpace(projectTitle)
+        var titleText = (!string.IsNullOrWhiteSpace(projectTitle) && !DocumentTextExtractor.IsGenericDocumentTitle(projectTitle))
             ? projectTitle.Replace('_', ' ').Trim()
             : ExtractTopicHeadline(normalizedSourceMd);
 
@@ -457,6 +457,7 @@ public class AutoVideoService : IAutoVideoService
     private static bool IsIgnoredHeadline(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return true;
+        if (DocumentTextExtractor.IsGenericDocumentTitle(text)) return true;
         var lower = text.ToLowerInvariant();
         return lower.Contains("mục lục") ||
                lower.Contains("danh mục") ||
@@ -635,31 +636,73 @@ public class AutoVideoService : IAutoVideoService
             .Where(p => !string.IsNullOrWhiteSpace(p) && !IsIgnoredHeadline(p))
             .ToList();
 
-        string currentHeading = topic;
+        string safeTopic = DocumentTextExtractor.IsGenericDocumentTitle(topic) ? "Nội dung bài giảng" : topic;
+        string currentHeading = safeTopic;
+        var headingUsageCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var p in rawParagraphs)
         {
             if (p.StartsWith('#'))
             {
                 var h = p.TrimStart('#', ' ').Trim();
-                if (!IsIgnoredHeadline(h)) currentHeading = h;
+                if (!IsIgnoredHeadline(h))
+                {
+                    currentHeading = h;
+                }
                 continue;
             }
+
             var cleanLine = Regex.Replace(p, @"^\s*(?:[-*+]|\d+\.)\s*", "").Replace("\n", " ").Trim();
             if (cleanLine.Length < 12 || IsIgnoredHeadline(cleanLine)) continue;
+
+            // Xác định tiêu đề cho phân cảnh này:
+            string sceneHeading = currentHeading;
+            if (DocumentTextExtractor.IsGenericDocumentTitle(sceneHeading) || sceneHeading == safeTopic)
+            {
+                // Thử trích xuất tiêu đề từ mệnh đề đầu tiên của đoạn văn
+                var clauseMatch = Regex.Match(cleanLine, @"^([^,;:\.\(]{6,45})[,\.\:\;]");
+                if (clauseMatch.Success && clauseMatch.Groups[1].Value.Split(' ').Length >= 2)
+                {
+                    sceneHeading = clauseMatch.Groups[1].Value.Trim();
+                }
+                else
+                {
+                    // Lấy 5-7 từ đầu làm tiêu đề
+                    var words = cleanLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    sceneHeading = words.Length >= 3 ? string.Join(" ", words.Take(5)) : sceneHeading;
+                }
+            }
+
+            // Đảm bảo không bị lặp lại 1 tiêu đề cho toàn bộ các phân cảnh
+            if (!headingUsageCount.TryGetValue(sceneHeading, out var count))
+            {
+                headingUsageCount[sceneHeading] = 1;
+            }
+            else
+            {
+                headingUsageCount[sceneHeading] = count + 1;
+                // Nếu bị lặp lại cùng tiêu đề, trích xuất thêm chi tiết
+                var words = cleanLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length >= 4)
+                {
+                    sceneHeading = $"{sceneHeading} - {string.Join(" ", words.Take(4))}";
+                }
+            }
+
             if (cleanLine.Length > 180) cleanLine = cleanLine[..177] + "...";
-            result.Add((currentHeading.Length > 48 ? currentHeading[..48] : currentHeading, cleanLine));
+            result.Add((sceneHeading.Length > 48 ? sceneHeading[..48] : sceneHeading, cleanLine));
         }
 
         while (result.Count < Math.Max(3, Math.Min(targetCount, 6)))
         {
             int n = result.Count + 1;
             result.Add((
-                n == 1 ? $"Tổng quan {topic}" : (n == 2 ? "Nguyên lý & Đặc trưng cốt lõi" : "Ứng dụng & Đúc kết thực tiễn"),
+                n == 1 ? $"Tổng quan đề tài" : (n == 2 ? "Kiến trúc & Đặc trưng cốt lõi" : "Kết quả & Ứng dụng thực tiễn"),
                 n == 1
-                    ? $"Khám phá bức tranh tổng thể và mục tiêu trọng tâm của {topic}."
+                    ? $"Khám phá bức tranh tổng thể và mục tiêu trọng tâm của bài giảng."
                     : (n == 2
                         ? $"Phân tích nguyên lý hoạt động, kiến trúc kỹ thuật và các điểm nhấn quan trọng nhất."
-                        : $"Đúc kết bài học thực tiễn giúp áp dụng {topic} hiệu quả và chính xác.")
+                        : $"Đúc kết bài học thực tiễn và định hướng phát triển tiếp theo.")
             ));
         }
 
@@ -724,9 +767,14 @@ public class AutoVideoService : IAutoVideoService
             {
                 title = string.IsNullOrWhiteSpace(rawHeader) ? $"Phần {order}" : CleanMarkdownArtifacts(rawHeader, false);
             }
-            // Tuyệt đối không để sót chữ "Cảnh X"
+            // Tuyệt đối không để sót chữ "Cảnh X" hoặc tiêu đề generic như "NỘI DUNG BÁO CÁO"
             title = Regex.Replace(title, @"^(?:Cảnh|Scene)\s*\d+\s*[:\-–]?\s*", "", RegexOptions.IgnoreCase).Trim();
-            if (string.IsNullOrWhiteSpace(title)) title = $"Phần {order}";
+            if (string.IsNullOrWhiteSpace(title) || DocumentTextExtractor.IsGenericDocumentTitle(title))
+            {
+                title = !string.IsNullOrWhiteSpace(badgeFromHeader) && !DocumentTextExtractor.IsGenericDocumentTitle(badgeFromHeader)
+                    ? badgeFromHeader
+                    : $"Phần {order}";
+            }
 
             var contentMatch = Regex.Match(block, @"-\s*\*\*(?:Lời hiển thị \(Caption\)|Lời hiển thị|Lời thoại)\*\*[:\s]*(.+)", RegexOptions.IgnoreCase);
             var rawCaption = contentMatch.Success ? contentMatch.Groups[1].Value.Trim() : title;
@@ -809,7 +857,8 @@ public class AutoVideoService : IAutoVideoService
             ? new List<string>()
             : JsonSerializer.Deserialize<List<string>>(project.AvatarsJson) ?? new List<string>();
         var defaultAvatar = SanitizeMediaUrl(avatars.Count > 0 ? avatars[0] : "/images/logo.png", "/images/logo.png");
-        var showAvatar = avatars.Count > 0 || skillKey != "sequential-kinetic-16x9";
+        // Bản  theo quy chuẩn Nen.md: Tạm thời bỏ qua Avatar / Quby
+        var showAvatar = false;
 
         // Tính timeline tất định (start[1] = 0.55s, gap cùng beat 0.32s, chuyển beat 0.42s, outro hold 1.3s)
         double cursor = 0.55;
@@ -847,7 +896,35 @@ public class AutoVideoService : IAutoVideoService
 
         var captionsDom = new StringBuilder();
         var audioDom = new StringBuilder();
+        var cardsDom = new StringBuilder();
         var beatsJsonList = new List<object>();
+
+        if (isComparison)
+        {
+            cardsDom.AppendLine($@"                <div class=""compare-card"" id=""card-left"">
+                    <img id=""stageImageA"" src=""{firstImg}"" alt=""Visual A"" />
+                    <div class=""compare-card__label"" id=""stageTitleA"">{System.Net.WebUtility.HtmlEncode(conceptA)}</div>
+                </div>
+                <div id=""vs-badge"">VS</div>
+                <div class=""compare-card"" id=""card-right"">
+                    <img id=""stageImageB"" src=""{secondImg}"" alt=""Visual B"" />
+                    <div class=""compare-card__label"" id=""stageTitleB"">{System.Net.WebUtility.HtmlEncode(conceptB)}</div>
+                </div>");
+        }
+        else
+        {
+            for (int i = 0; i < timedBeats.Count; i++)
+            {
+                var tb = timedBeats[i];
+                var cardId = $"card-{i + 1}";
+                var imgUrl = System.Net.WebUtility.HtmlEncode(SanitizeMediaUrl(tb.Scene.ImageUrl, "/images/cyber-cow.png"));
+                var titleText = System.Net.WebUtility.HtmlEncode(tb.Scene.Title);
+                cardsDom.AppendLine($@"                <div class=""compare-card scene-card-item clip"" id=""{cardId}"" style=""opacity: {(i == 0 ? "1" : "0")}; position: absolute; inset: 0;"">
+                    <img id=""stageImage-{i + 1}"" src=""{imgUrl}"" alt=""Visual {i + 1}"" />
+                    <div class=""compare-card__label"">{titleText}</div>
+                </div>");
+            }
+        }
 
         for (int i = 0; i < timedBeats.Count; i++)
         {
@@ -914,14 +991,16 @@ public class AutoVideoService : IAutoVideoService
             unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
         }}
         :root {{
-            --bg: #0D0A1A;
-            --panel: #17122C;
-            --panel-edge: #2B2350;
-            --fg: #F3F1FF;
-            --fg-dim: #9089B0;
-            --accent-pink: #FF4FA3;
-            --accent-cyan: #37E6C4;
-            --accent-gold: #FFD700;
+            --bg: #FFE4EC;
+            --panel: #FFFFFF;
+            --panel-edge: #FFB6C9;
+            --caption-bg: #FFF6C9;
+            --caption-edge: #FFE082;
+            --fg: #1F1F1F;
+            --fg-dim: #6B7280;
+            --accent-pink: #FF5C8A;
+            --accent-cyan: #FF5C8A;
+            --accent-gold: #D97706;
         }}
         * {{ margin: 0; padding: 0; box-sizing: border-box; }}
         html, body {{
@@ -940,41 +1019,42 @@ public class AutoVideoService : IAutoVideoService
             aspect-ratio: {(isWidescreen ? "16/9" : "9/16")};
             position: relative;
             overflow: hidden;
-            background: radial-gradient(circle at 50% 25%, rgba(55, 230, 196, 0.14), rgba(13, 10, 26, 0.98) 72%), var(--bg);
-            border-radius: 12px;
-            border: 1px solid var(--panel-edge);
+            background: #FFE4EC;
+            border-radius: 20px;
+            border: 2px solid var(--panel-edge);
         }}
         .clip {{ position: relative; }}
         #header-bar {{
             position: absolute;
-            top: 16px;
-            left: 24px;
-            right: 24px;
+            top: 18px;
+            left: 28px;
+            right: 28px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             z-index: 15;
         }}
         #eyebrow {{
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.82rem;
-            font-weight: 700;
-            letter-spacing: 0.12em;
+            font-family: 'Be Vietnam Pro', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
             text-transform: uppercase;
-            color: var(--accent-cyan);
-            background: rgba(23, 18, 44, 0.9);
-            border: 1px solid var(--panel-edge);
-            padding: 6px 14px;
-            border-radius: 8px;
+            color: #FFFFFF;
+            background: #FF5C8A;
+            border: 1px solid #FF85A2;
+            padding: 6px 16px;
+            border-radius: 20px;
+            box-shadow: 0 4px 12px rgba(255, 92, 138, 0.35);
         }}
         #section-pill {{
-            font-size: 0.82rem;
+            font-size: 0.85rem;
             font-weight: 700;
-            color: var(--accent-gold);
-            background: rgba(255, 215, 0, 0.12);
-            border: 1px solid rgba(255, 215, 0, 0.4);
-            padding: 6px 14px;
-            border-radius: 8px;
+            color: #92400E;
+            background: #FEF3C7;
+            border: 1px solid #FCD34D;
+            padding: 6px 16px;
+            border-radius: 20px;
             line-height: 1.4;
         }}
         #progress-track {{
@@ -982,14 +1062,14 @@ public class AutoVideoService : IAutoVideoService
             top: 0;
             left: 0;
             right: 0;
-            height: 4px;
-            background: rgba(255, 255, 255, 0.08);
+            height: 5px;
+            background: rgba(255, 182, 201, 0.4);
             z-index: 20;
         }}
         #progress-fill {{
             width: 0%;
             height: 100%;
-            background: var(--accent-cyan);
+            background: #FF5C8A;
         }}
         .stage-layer {{
             position: absolute;
@@ -997,11 +1077,11 @@ public class AutoVideoService : IAutoVideoService
             display: flex;
             flex-direction: column;
             padding: 12px 24px;
-            gap: 12px;
+            gap: 14px;
         }}
-        /* Zone 1: Cards / B-Roll */
+        /* Zone 1: Khung lớn màu Trắng #FFFFFF, viền Hồng pastel #FFB6C9, bo góc 24px chuẩn Nen.md */
         .zone-cards {{
-            flex: 5;
+            flex: 5.5;
             position: relative;
             display: grid;
             grid-template-columns: {(isComparison ? "1fr 1fr" : "1fr")};
@@ -1010,9 +1090,10 @@ public class AutoVideoService : IAutoVideoService
             min-height: 0;
         }}
         .compare-card {{
-            background: var(--panel);
-            border: 1px solid var(--panel-edge);
-            border-radius: 12px;
+            background: #FFFFFF;
+            border: 2.5px solid #FFB6C9;
+            border-radius: 24px;
+            box-shadow: 0 10px 30px rgba(255, 182, 201, 0.28);
             overflow: hidden;
             display: flex;
             flex-direction: column;
@@ -1020,19 +1101,17 @@ public class AutoVideoService : IAutoVideoService
         }}
         .compare-card img {{
             width: 100%;
-            height: 74%;
+            height: 76%;
             object-fit: cover;
+            border-radius: 21px 21px 0 0;
         }}
-        /* Quy tắc Anti-Clipping dấu tiếng Việt: line-height >= 1.35, padding-top >= 16px, màu trực tiếp + text-shadow */
         .compare-card__label {{
-            padding: 16px 12px 10px;
-            margin-top: -6px;
+            padding: 12px 14px 8px;
             font-size: 1.15rem;
             font-weight: 700;
             line-height: 1.4;
             text-align: center;
-            color: var(--accent-cyan);
-            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+            color: #1F1F1F;
         }}
         #vs-badge {{
             position: absolute;
@@ -1042,19 +1121,19 @@ public class AutoVideoService : IAutoVideoService
             width: 54px;
             height: 54px;
             border-radius: 50%;
-            background: var(--bg);
-            border: 2px solid var(--accent-pink);
-            color: var(--fg);
-            font-weight: 700;
+            background: #FFFFFF;
+            border: 2.5px solid #FF5C8A;
+            color: #FF5C8A;
+            font-weight: 800;
             display: flex;
             align-items: center;
             justify-content: center;
             z-index: 6;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.75);
+            box-shadow: 0 6px 20px rgba(255, 92, 138, 0.35);
         }}
-        /* Zone 2: Kinetic Captions */
+        /* Zone 2: Khung giải thích Caption chuẩn Nen.md (Vàng nhạt #FFF6C9, chữ đen #1F1F1F) */
         .zone-captions {{
-            flex: 2.3;
+            flex: 2.2;
             position: relative;
             display: flex;
             align-items: center;
@@ -1076,33 +1155,31 @@ public class AutoVideoService : IAutoVideoService
             font-size: 0.72rem;
             font-weight: 700;
             letter-spacing: 0.08em;
-            color: var(--accent-cyan);
+            color: #D97706;
             margin-bottom: 6px;
             text-transform: uppercase;
         }}
         .caption-line-text {{
             font-size: 1.25rem;
             font-weight: 700;
-            line-height: 1.42;
-            padding-top: 16px;
-            margin-top: -10px;
-            color: var(--fg);
-            text-shadow: 0 2px 12px rgba(0, 0, 0, 0.88);
-            background: rgba(23, 18, 44, 0.86);
-            padding: 14px 20px 12px;
-            border-radius: 10px;
-            border: 1px solid var(--panel-edge);
+            line-height: 1.45;
+            color: #1F1F1F;
+            background: #FFF6C9;
+            padding: 14px 24px;
+            border-radius: 18px;
+            border: 2px solid #FFE082;
+            box-shadow: 0 6px 18px rgba(217, 119, 6, 0.12);
             max-width: 92%;
         }}
         .kw {{
-            color: var(--accent-pink);
+            color: #FF5C8A;
+            font-weight: 800;
             display: inline-block;
             margin: 0 4px;
-            text-shadow: 0 0 18px rgba(255, 79, 163, 0.55);
         }}
         .kw--cyan {{
-            color: var(--accent-cyan);
-            text-shadow: 0 0 18px rgba(55, 230, 196, 0.55);
+            color: #FF5C8A;
+            font-weight: 800;
         }}
         /* Zone 3: Avatar / Presenter (hoàn toàn tách ngoài khung chữ) */
         .zone-avatar {{
@@ -1145,16 +1222,7 @@ public class AutoVideoService : IAutoVideoService
 
         <div id=""scene"" class=""stage-layer clip"" data-start=""0"" data-duration=""{rootDurStr}"" data-track-index=""1"">
             <div class=""zone-cards"">
-                <div class=""compare-card"" id=""card-left"">
-                    <img id=""stageImageA"" src=""{firstImg}"" alt=""Visual A"" />
-                    <div class=""compare-card__label"" id=""stageTitleA"">{System.Net.WebUtility.HtmlEncode(isComparison ? conceptA : (firstScene?.Title ?? project.Title))}</div>
-                </div>
-                {(isComparison ? $@"
-                <div id=""vs-badge"">VS</div>
-                <div class=""compare-card"" id=""card-right"">
-                    <img id=""stageImageB"" src=""{secondImg}"" alt=""Visual B"" />
-                    <div class=""compare-card__label"" id=""stageTitleB"">{System.Net.WebUtility.HtmlEncode(conceptB)}</div>
-                </div>" : "")}
+{cardsDom}
             </div>
 
             <div class=""zone-captions"">
@@ -1210,13 +1278,27 @@ public class AutoVideoService : IAutoVideoService
                 if (pill) pill.textContent = b.badge || b.title;
                 const ind = document.getElementById('sceneIndicator');
                 if (ind) ind.textContent = `Phần ${{idx + 1}}/${{BEATS.length}}`;
-                const imgA = document.getElementById('stageImageA');
-                const titleA = document.getElementById('stageTitleA');
-                if (!isComparison) {{
-                    if (imgA && b.imageUrl) imgA.src = b.imageUrl;
-                    if (titleA && b.title) titleA.textContent = b.title;
-                }}
             }}, null, b.start);
+
+            if (!isComparison) {{
+                const cardSel = `#card-${{idx + 1}}`;
+                // HyperFrames Entrance Spring-Pop Transition (theo chuẩn GSAP auto-compare-video)
+                tl.fromTo(cardSel,
+                    {{ y: 45, scale: 0.93, opacity: 0 }},
+                    {{ y: 0, scale: 1, opacity: 1, duration: 0.52, ease: 'back.out(1.4)' }},
+                    b.start);
+                // Ken Burns subtle zoom
+                tl.fromTo(`${{cardSel}} img`,
+                    {{ scale: 1.0 }},
+                    {{ scale: 1.08, duration: Math.max(1.5, b.dur), ease: 'none' }},
+                    b.start);
+                // Exit transition when beat finishes (trừ beat cuối cùng giữ lại)
+                if (b.capOut !== null && b.capOut !== undefined && idx < BEATS.length - 1) {{
+                    tl.to(cardSel,
+                        {{ opacity: 0, scale: 1.05, y: -18, duration: 0.35, ease: 'power2.in' }},
+                        b.capOut - 0.25);
+                }}
+            }}
 
             if (isComparison) {{
                 if (b.role === 'reveal-a') {{

@@ -443,8 +443,8 @@ ul.vn-bullet-l2 > li::before {
 | **Web Framework** | ASP.NET Core MVC | 10.0 | Điều phối HTTP Requests, truyền dẫn luồng SSE và WebSocket |
 | **Giao thức mạng thời gian thực**| Server-Sent Events (SSE) & WebSocket | W3C Standard | Kênh truyền dẫn hai chiều token văn bản và luồng âm thanh nhị phân |
 | **Đồ họa không gian 3D** | Three.js | v0.160+ | Tạo không gian hạt ánh sáng 3D chuyển động tương tác theo chuột |
-| **Biên dịch định dạng văn bản** | Marked.js | v11.0+ | Phân tích và hiển thị định dạng Markdown an toàn, chống tấn công XSS |
-| **Làm nổi bật cú pháp mã nguồn**| Prism.js (Tomorrow Theme) | v1.29+ | Định dạng màu sắc trực quan cho các ngôn ngữ C#, Python, SQL, JS |
+| **Biên dịch định dạng văn bản** | Marked.js | 1.0+ | Phân tích và hiển thị định dạng Markdown an toàn, chống tấn công XSS |
+| **Làm nổi bật cú pháp mã nguồn**| Prism.js (Tomorrow Theme) | .29+ | Định dạng màu sắc trực quan cho các ngôn ngữ C#, Python, SQL, JS |
 | **Xử lý âm thanh trình duyệt** | Web Speech API & HTML5 Audio | Native W3C | Thu âm giọng nói và giải mã luồng âm thanh MP3 trực tiếp từ Blob |
 
 ## 3.2. Hiện thực hóa tầng Service nghiệp vụ độc lập

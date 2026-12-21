@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -170,7 +171,7 @@ public class VieNeuTtsService : IVieNeuTtsService, IDisposable
     {
         CleanupWorkerLocked();
 
-        var repoPath = _config["VieNeu:RepoPath"] ?? @"G:\Video\auto-compare-video\VieNeu-TTS";
+        var repoPath = _config["VieNeu:RepoPath"] ?? Path.Combine(_env.ContentRootPath, "Tools", "VieNeu-TTS");
         var pythonPath = _config["VieNeu:PythonPath"] ?? Path.Combine(repoPath, ".venv", "Scripts", "python.exe");
         var srcDir = Path.Combine(repoPath, "src");
         var workerScript = Path.Combine(_env.ContentRootPath, "Tools", "vieneu_worker.py");
@@ -211,6 +212,12 @@ public class VieNeuTtsService : IVieNeuTtsService, IDisposable
             UseShellExecute = false,
             CreateNoWindow = true
         };
+
+        psi.Environment["HF_HUB_OFFLINE"] = "1";
+        psi.Environment["TRANSFORMERS_OFFLINE"] = "1";
+        psi.Environment["HF_DATASETS_OFFLINE"] = "1";
+        psi.Environment["HF_HUB_DISABLE_TELEMETRY"] = "1";
+        psi.Environment["TOKENIZERS_PARALLELISM"] = "false";
 
         var proc = Process.Start(psi);
         if (proc == null)
@@ -391,11 +398,21 @@ public class VieNeuTtsService : IVieNeuTtsService, IDisposable
 
         Directory.CreateDirectory(targetDir);
 
-        var fileName = $"vo_{cleanVoiceSafe}_{Guid.NewGuid():N}.wav";
+        // Tính hash nội dung kết hợp giọng đọc để cache tức thì (< 1ms)
+        var textHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{presetVoice}::{text.Trim()}")))[..16].ToLowerInvariant();
+        var fileName = $"vo_{cleanVoiceSafe}_{textHash}.wav";
         var localFilePath = Path.Combine(targetDir, fileName);
         var webUrl = string.IsNullOrWhiteSpace(cleanSubDir)
             ? $"/media/studio/audio/{fileName}"
             : $"/media/studio/audio/{cleanSubDir}/{fileName}";
+
+        // Fast-path: Nếu file đã tồn tại trên đĩa và hợp lệ (>100 bytes), lấy trực tiếp từ cache (< 1ms)
+        if (File.Exists(localFilePath) && new FileInfo(localFilePath).Length > 100)
+        {
+            var cachedDuration = await MeasureAudioDurationAsync(localFilePath, ct);
+            _logger.LogInformation("Phản hồi tức thì từ cache VieNeu-TTS ({Voice}): {Url} ({Duration}s)", presetVoice, webUrl, cachedDuration);
+            return (true, null, webUrl, cachedDuration);
+        }
 
         var (ok, err) = await SynthesizeToFileAsync(text, presetVoice, localFilePath, ct);
         if (!ok || !File.Exists(localFilePath) || new FileInfo(localFilePath).Length < 100)
@@ -419,22 +436,30 @@ public class VieNeuTtsService : IVieNeuTtsService, IDisposable
         }
 
         var presetVoice = ResolveVieNeuPresetVoice(voiceName);
-        var tempPath = Path.Combine(Path.GetTempPath(), $"vieneu_speak_{Guid.NewGuid():N}.wav");
-        try
-        {
-            var (ok, err) = await SynthesizeToFileAsync(text, presetVoice, tempPath, ct);
-            if (!ok || !File.Exists(tempPath))
-            {
-                return (false, err ?? "Server VieNeu-TTS không thể tổng hợp giọng nói.", Array.Empty<byte>(), "audio/wav");
-            }
+        var cleanVoiceSafe = Regex.Replace(presetVoice, @"[^\w\-]", "");
+        if (string.IsNullOrWhiteSpace(cleanVoiceSafe)) cleanVoiceSafe = "vieneu";
 
-            var bytes = await File.ReadAllBytesAsync(tempPath, ct);
-            return (true, null, bytes, "audio/wav");
-        }
-        finally
+        var cacheDir = Path.Combine(_env.WebRootPath, "media", "studio", "audio", "cache");
+        Directory.CreateDirectory(cacheDir);
+
+        var textHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{presetVoice}::{text.Trim()}")))[..16].ToLowerInvariant();
+        var cachedFilePath = Path.Combine(cacheDir, $"speak_{cleanVoiceSafe}_{textHash}.wav");
+
+        // Fast-path cache cho giọng đọc hội thoại & chat
+        if (File.Exists(cachedFilePath) && new FileInfo(cachedFilePath).Length > 100)
         {
-            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            var cachedBytes = await File.ReadAllBytesAsync(cachedFilePath, ct);
+            return (true, null, cachedBytes, "audio/wav");
         }
+
+        var (ok, err) = await SynthesizeToFileAsync(text, presetVoice, cachedFilePath, ct);
+        if (!ok || !File.Exists(cachedFilePath) || new FileInfo(cachedFilePath).Length < 100)
+        {
+            return (false, err ?? "Server VieNeu-TTS không thể tổng hợp giọng nói.", Array.Empty<byte>(), "audio/wav");
+        }
+
+        var bytes = await File.ReadAllBytesAsync(cachedFilePath, ct);
+        return (true, null, bytes, "audio/wav");
     }
 
     private async Task<(bool Success, string? Error)> SynthesizeToFileAsync(
@@ -508,8 +533,7 @@ public class VieNeuTtsService : IVieNeuTtsService, IDisposable
         var candidates = new[]
         {
             _config["AutoVideo:FfprobePath"],
-            Path.Combine(_env.ContentRootPath, "Tools", "ffmpeg", "ffprobe.exe"),
-            @"G:\Video\ffmpeg\bin\ffprobe.exe"
+            Path.Combine(_env.ContentRootPath, "Tools", "ffmpeg", "ffprobe.exe")
         };
         foreach (var path in candidates)
         {

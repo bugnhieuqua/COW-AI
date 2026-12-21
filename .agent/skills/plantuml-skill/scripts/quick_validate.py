@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enterprise Validator for the plantuml-skill repository (v1.0.0)"""
+"""Enterprise Validator for the plantuml-skill repository (.0.0)"""
 
 import argparse
 import json

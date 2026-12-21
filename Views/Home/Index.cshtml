@@ -57,7 +57,7 @@
             </div>
             <!-- Prompt Bar Form -->
             <form id="chatPromptForm" class="prompt-form" onsubmit="return false;">
-                <input type="file" id="chatFileInput" class="hidden" accept=".pdf,.docx,.pptx,.xlsx,.csv,.html,.htm,.epub,.ipynb,.json,.xml,.txt,.md,.cs,.py,.js,.ts,.sql,.css" style="display:none;" />
+                <input type="file" id="chatFileInput" class="hidden" accept=".pdf,.docx,.pptx,.xlsx,.csv,.html,.htm,.epub,.ipynb,.json,.xml,.txt,.md,.cs,.py,.js,.ts,.sql,.css,.png,.jpg,.jpeg,.webp" style="display:none;" />
                 <input type="file" id="chatFolderInput" class="hidden" webkitdirectory directory multiple style="display:none;" />
 
                 <!-- Menu Slash Skills (Hiện tự động khi gõ / hoặc bấm nút /) -->
@@ -90,10 +90,10 @@
                     </div>
                 </div>
 
-                <!-- Thư viện Prompt Mẫu cục bộ (100% LocalStorage riêng tư) -->
+                <!-- Thư viện Prompt Mẫu (Chuẩn hóa) -->
                 <div id="promptLibraryPopover" class="prompt-library-popover hidden" role="dialog" aria-label="Thư viện Prompt mẫu">
                     <div class="prompt-library-popover__head">
-                        <span class="prompt-library-popover__title">Thư viện Prompt mẫu (Riêng tư)</span>
+                        <span class="prompt-library-popover__title">Thư viện Prompt mẫu</span>
                         <button type="button" id="btnSavePromptTemplate" class="prompt-library-save-btn" title="Lưu nội dung đang nhập thành mẫu mới">+ Lưu ô nhập</button>
                     </div>
                     <div id="promptLibraryList" class="prompt-library-list"></div>
@@ -154,7 +154,7 @@
                         <div class="input-card-footer">
                             <div class="input-card-footer__left">
                                 <button type="button" class="btn-attach" id="attachBtn" aria-label="Đính kèm tệp" title="Đính kèm tệp văn bản / mã nguồn">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                                 </button>
                                 <button type="button" class="btn-attach-folder" id="attachFolderBtn" aria-label="Truy cập thư mục cho AI Agent (/folder)" title="Chọn thư mục dự án (/folder)" aria-haspopup="dialog" aria-expanded="false">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
@@ -164,7 +164,7 @@
                                     <span class="btn-skills-trigger__slash">/</span>
                                     <span class="btn-skills-trigger__label">Skills</span>
                                 </button>
-                                <button type="button" class="btn-prompt-library" id="promptLibraryBtn" aria-label="Mở thư viện Prompt mẫu" title="Thư viện Prompt mẫu (LocalStorage)" aria-haspopup="dialog" aria-expanded="false">
+                                <button type="button" class="btn-prompt-library" id="promptLibraryBtn" aria-label="Mở thư viện Prompt mẫu" title="Thư viện Prompt mẫu" aria-haspopup="dialog" aria-expanded="false">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
                                     <span>Mẫu</span>
                                 </button>
@@ -271,7 +271,7 @@
             <div class="ai-response-card__header result-header">
                 <div class="ai-response-card__title">
                     <span class="ai-status-indicator pulse"></span>
-                    <span id="responseModelBadge" class="model-name">Gemini 2.0 Flash</span>
+                    <span id="responseModelBadge" class="model-name">COW.AI (Qwen 2.5 Coder 7B)</span>
                 </div>
                 <div class="ai-response-card__actions">
                     <button type="button" id="copyChatBtn" class="ai-btn-action btn-copy" title="Sao chép nội dung">

@@ -11,7 +11,6 @@ public class StudioService : IStudioService
     private readonly AppDbContext _db;
     private readonly OllamaService _ollama;
     private readonly OpenRouterService _openRouter;
-    private readonly ITtsService _tts;
     private readonly LocalImageService _localImage;
     private readonly PollinationsService _pollinations;
     private readonly IVieNeuTtsService _vieNeuTts;
@@ -25,7 +24,6 @@ public class StudioService : IStudioService
         AppDbContext db,
         OllamaService ollama,
         OpenRouterService openRouter,
-        ITtsService tts,
         LocalImageService localImage,
         PollinationsService pollinations,
         IVieNeuTtsService vieNeuTts,
@@ -38,7 +36,6 @@ public class StudioService : IStudioService
         _db = db;
         _ollama = ollama;
         _openRouter = openRouter;
-        _tts = tts;
         _localImage = localImage;
         _pollinations = pollinations;
         _vieNeuTts = vieNeuTts;
@@ -182,7 +179,7 @@ public class StudioService : IStudioService
         };
     }
 
-    public async Task<Project> CreateProjectAsync(int? userId, string title, string? description, string? voice, string? aspectRatio = "16:9", bool isAspectLocked = false)
+    public async Task<Project> CreateProjectAsync(int? userId, string title, string? description, string? voice, string? aspectRatio = "16:9", bool isAspectLocked = false, string? videoType = "sequential")
     {
         var normalizedAspect = NormalizeAspectRatio(aspectRatio);
         var project = new Project
@@ -193,6 +190,7 @@ public class StudioService : IStudioService
             Voice = string.IsNullOrWhiteSpace(voice) ? "Hải Đăng" : voice.Trim(),
             AspectRatio = normalizedAspect,
             IsAspectLocked = isAspectLocked,
+            VideoType = string.IsNullOrWhiteSpace(videoType) ? "sequential" : videoType.Trim(),
             Status = "Empty",
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -200,7 +198,7 @@ public class StudioService : IStudioService
 
         _db.Projects.Add(project);
         await _db.SaveChangesAsync();
-        _logger.LogInformation("Đã khởi tạo dự án Studio #{Id}: {Title} ({Aspect}, Locked={Locked})", project.Id, project.Title, project.AspectRatio, project.IsAspectLocked);
+        _logger.LogInformation("Đã khởi tạo dự án Studio #{Id}: {Title} ({Aspect}, Locked={Locked}, VideoType={VideoType})", project.Id, project.Title, project.AspectRatio, project.IsAspectLocked, project.VideoType);
         return project;
     }
 
@@ -227,19 +225,19 @@ public class StudioService : IStudioService
         IQueryable<Project> query = _db.Projects.Include(p => p.Scenes);
         if (userId.HasValue)
         {
-            query = query.Where(p => p.UserId == userId.Value);
+            // Trả về dự án của người dùng hiện tại + các dự án không có userId (khách tạo) + dự án cục bộ mặc định (userId == 1)
+            query = query.Where(p => p.UserId == userId.Value || p.UserId == null || p.UserId == 1);
         }
         else
         {
-            // Với khách chưa đăng nhập, trả về các dự án không có userId (Demo)
-            query = query.Where(p => p.UserId == null);
+            // Với khách chưa đăng nhập, trả về các dự án không có userId hoặc userId == 1 (mặc định)
+            query = query.Where(p => p.UserId == null || p.UserId == 1);
         }
 
-        // Tự động loại bỏ hoàn toàn các dự án rỗng 0 cảnh và không có tệp nguồn
+        // Hiển thị tất cả dự án đã lưu trong PostgreSQL theo thời gian cập nhật mới nhất
         return await query
-            .Where(p => p.Scenes.Any() || !string.IsNullOrEmpty(p.SourceFileName) || !string.IsNullOrEmpty(p.SourceContent))
             .OrderByDescending(p => p.UpdatedAt)
-            .Take(20)
+            .Take(30)
             .ToListAsync();
     }
 
@@ -399,40 +397,6 @@ public class StudioService : IStudioService
             _logger.LogError(ex, "Lỗi tạo audio VieNeu-TTS cho Scene #{Id}", sceneId);
             return (false, "Lỗi sinh giọng đọc VieNeu-TTS: " + ex.Message, null, 0);
         }
-    }
-
-    private async Task<double> MeasureAudioDurationWithFfprobeAsync(string localAudioPath, string text)
-    {
-        var ffprobePath = @"G:\Video\ffmpeg\bin\ffprobe.exe";
-        if (File.Exists(ffprobePath) && File.Exists(localAudioPath))
-        {
-            try
-            {
-                var psi = new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = ffprobePath,
-                    Arguments = $"-v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 \"{localAudioPath}\"",
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                using var proc = System.Diagnostics.Process.Start(psi);
-                if (proc != null)
-                {
-                    var output = await proc.StandardOutput.ReadToEndAsync();
-                    await proc.WaitForExitAsync();
-                    if (double.TryParse(output.Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var dur) && dur > 0)
-                    {
-                        return dur;
-                    }
-                }
-            }
-            catch { }
-        }
-
-        var wordCount = text.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
-        return Math.Max(3.0, Math.Round(wordCount / 3.2, 1));
     }
 
     public async Task<(bool Success, string? Error, string? ImageUrl)> GenerateSceneImageAsync(int sceneId)

@@ -4,11 +4,13 @@ Nhiệm vụ của bạn: Chuyển đổi TÀI LIỆU NGUỒN dưới đây thà
 NGUYÊN TẮC BẤT DI BẤT DỊCH:
 1. Kịch bản PHẢI chắt lọc các luận điểm trọng tâm, số liệu, tính năng, kiến trúc cốt lõi từ chính [TÀI LIỆU NGUỒN] bên dưới.
 2. TUYỆT ĐỐI KHÔNG tự bịa chủ đề khác, không lấy ví dụ ngoài tài liệu nguồn.
-3. TUYỆT ĐỐI KHÔNG dùng chữ "Cảnh", "Cảnh 1", "Cảnh 2". Bắt buộc dùng định dạng tiêu đề phân đoạn:
-   ### [Phần X - <Nhãn Beat/Chuyên mục>]: <Tiêu đề ngắn gọn không quá 8 từ bám sát tài liệu>
-4. LÀM SẠCH KÝ TỰ MARKDOWN TRONG LỜI THOẠI & TTS:
+3. TUYỆT ĐỐI KHÔNG lặp lại tên tài liệu chung chung (như "NỘI DUNG BÁO CÁO", "Báo cáo", "Tài liệu") làm tiêu đề phân cảnh.
+   Mỗi phân cảnh BẮT BUỘC phải có Tiêu đề riêng biệt (tối đa 7 từ) mô tả đúng chủ đề của phân đoạn đó (ví dụ: "Tổng quan Đề tài", "Thiết kế Nhân vật NPC", "Cơ chế Boss Nữ Áo Đỏ", "Hệ thống Kỹ năng", "Tổng kết Dự án").
+4. TUYỆT ĐỐI KHÔNG dùng chữ "Cảnh", "Cảnh 1", "Cảnh 2". Bắt buộc dùng định dạng tiêu đề phân đoạn:
+   ### [Phần X - <Huy hiệu chuyên mục ngắn 2-4 từ>]: <Tiêu đề riêng biệt ngắn gọn không quá 7 từ bám sát nội dung>
+5. LÀM SẠCH VÀ CHUẨN HÓA LỜI THOẠI & GIỌNG ĐỌC TTS:
    - Trong `Lời hiển thị (Caption)`: TUYỆT ĐỐI KHÔNG dùng dấu hoa thị in đậm (**chữ**), không dùng dấu thăng (#), không dùng gạch đứng (|), không dùng gạch đầu dòng (-). Chỉ dùng văn bản thuần túy và bọc từ khóa quan trọng duy nhất trong [kw]TỪ KHÓA[/kw].
-   - Trong `Lời đọc TTS (ttsText)`: TUYỆT ĐỐI KHÔNG chứa bất kỳ ký tự Markdown nào (*, **, #, |, ~, `, -, >). TUYỆT ĐỐI KHÔNG chứa thẻ [kw]. Viết thuần văn bản tiếng Việt dễ đọc, phiên âm tự nhiên để VieNeu-TTS phát âm chuẩn xác, không bị đọc lỗi "dấu sao", "dấu thăng".
+   - Trong `Lời đọc TTS (ttsText)`: PHẢI là lời giảng viên thuyết minh trôi chảy bằng tiếng Việt tự nhiên. TUYỆT ĐỐI KHÔNG đọc nguyên văn cả ngoặc đơn, không đọc chuỗi tiếng Anh viết tắt cộc lốc (ví dụ: gặp "NPC Non-Player Character (Boss Nữ áo đỏ)" thì viết thành "Nhân vật NPC do máy điều khiển, tiêu biểu là Boss Nữ áo đỏ"). 100% không chứa bất kỳ ký tự Markdown nào (*, **, #, |, ~, `, -, >) và không chứa thẻ [kw].
 
 [BỘ SKILL ÁP DỤNG: {{SKILL_KEY}}]
 {{SKILL_TEMPLATE}}
@@ -31,7 +33,7 @@ NGUYÊN TẮC BẤT DI BẤT DỊCH:
 3. Tổng thời lượng của tất cả phân đoạn cộng lại phải xấp xỉ {{TARGET_DURATION}} giây.
 4. Mỗi phân đoạn PHẢI có đúng các dòng thuộc tính sau:
 
-### [Phần 1 - {{DEFAULT_BEAT_LABEL}}]: {{PROJECT_TITLE}}
+### [Phần 1 - {{DEFAULT_BEAT_LABEL}}]: <Tiêu đề riêng biệt của phần 1 mô tả đúng trọng tâm, tối đa 7 từ>
 - **Loại bố cục**: {{SKILL_KEY}}
 - **Vai trò nhịp**: {{BEAT_ROLES}}
 - **Huy hiệu chuyên mục**: <Nhãn ngắn 2-4 từ hiển thị trên thẻ bài giảng>

@@ -15,7 +15,6 @@ public class HomeController : Controller
     private readonly PollinationsService _pollinations;
     private readonly LocalImageService _localImage;
     private readonly PromptService _promptService;
-    private readonly ITtsService _ttsService;
     private readonly DuckDuckGoService _duckDuckGo;
     private readonly IntentDispatcherService _intentDispatcher;
     private readonly DirectoryAgentService _directoryAgent;
@@ -37,7 +36,6 @@ public class HomeController : Controller
         PollinationsService pollinations, 
         LocalImageService localImage,
         PromptService promptService,
-        ITtsService ttsService,
         DuckDuckGoService duckDuckGo,
         IntentDispatcherService intentDispatcher,
         DirectoryAgentService directoryAgent,
@@ -53,7 +51,6 @@ public class HomeController : Controller
         _pollinations = pollinations;
         _localImage = localImage;
         _promptService = promptService;
-        _ttsService = ttsService;
         _duckDuckGo = duckDuckGo;
         _intentDispatcher = intentDispatcher;
         _directoryAgent = directoryAgent;
@@ -165,7 +162,7 @@ public class HomeController : Controller
             _intentDispatcher.DetectFolderSkillIntent(prompt, out var inlineFolderPath, out var inlineFolderQuestion) &&
             !string.IsNullOrWhiteSpace(inlineFolderPath))
         {
-            var authUserId = await GetEffectiveUserIdAsync(cancellationToken);
+            var authUserId = GetAuthenticatedUserId();
 
             var candidateAbs = Path.GetFullPath(inlineFolderPath.Trim());
             if (!Directory.Exists(candidateAbs) || _workspaceRag.IsDangerousSystemRoot(candidateAbs))
@@ -312,17 +309,47 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
             {
                 if (consumed) _imageQuota.RefundQuota(HttpContext, "home_page");
             }
-            catch (InvalidOperationException ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                if (consumed) _imageQuota.RefundQuota(HttpContext, "home_page");
-                _logger?.LogWarning(ex, "Cảnh báo tạo ảnh Local GPU cho prompt: {Prompt}", localCleanPrompt);
-                await SendSafeSseErrorAsync(ex.Message, cancellationToken);
-            }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                if (consumed) _imageQuota.RefundQuota(HttpContext, "home_page");
-                _logger?.LogError(ex, "Lỗi khi tạo ảnh Local GPU cho prompt: {Prompt}", localCleanPrompt);
-                await SendSafeSseErrorAsync("Không thể tạo ảnh trên GPU Local vào lúc này. Vui lòng thử lại sau ít phút.", cancellationToken);
+                _logger?.LogWarning(ex, "Tạo ảnh Local thất bại ({Message}), tự động chuyển tiếp sang Cloud Pollinations cho prompt: {Prompt}", ex.Message, localCleanPrompt);
+                try
+                {
+                    var (fallbackWidth, fallbackHeight) = IntentDispatcherService.ExtractDimensions(localCleanPrompt, out var finalPrompt);
+                    var cloudEnhancedPrompt = await _promptService.GetImageGenerationPromptAsync(finalPrompt, cancellationToken);
+                    var cloudImageUrl = _pollinations.GetImageUrl(cloudEnhancedPrompt, fallbackWidth, fallbackHeight);
+
+                    var fallbackPayload = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        is_image_url = cloudImageUrl,
+                        prompt = localCleanPrompt,
+                        enhanced_prompt = cloudEnhancedPrompt,
+                        provider = "pollinations-flux",
+                        width = fallbackWidth,
+                        height = fallbackHeight,
+                        quota = _imageQuota.GetQuota(HttpContext),
+                        choices = new[]
+                        {
+                            new
+                            {
+                                delta = new
+                                {
+                                    content = $"![image]({cloudImageUrl})\n\n"
+                                }
+                            }
+                        }
+                    }, _jsonOptions);
+
+                    await Response.WriteAsync($"data: {fallbackPayload}\n\n", cancellationToken);
+                    await Response.Body.FlushAsync(cancellationToken);
+                    await Response.WriteAsync("data: [DONE]\n\n", cancellationToken);
+                    await Response.Body.FlushAsync(cancellationToken);
+                }
+                catch (Exception cloudEx)
+                {
+                    if (consumed) _imageQuota.RefundQuota(HttpContext, "home_page");
+                    _logger?.LogError(cloudEx, "Lỗi tạo ảnh dự phòng Cloud: {Prompt}", localCleanPrompt);
+                    await SendSafeSseErrorAsync("Không thể tạo ảnh vào lúc này. Vui lòng thử lại sau.", cancellationToken);
+                }
             }
 
             return new EmptyResult();
@@ -394,7 +421,15 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
                 Stream stream;
                 if (OllamaService.IsOllamaModel(normalizedModel))
                 {
-                    stream = await _ollama.StreamChatAsync(wrappedCodePrompt, normalizedModel, temperature, maxTokens, cancellationToken);
+                    try
+                    {
+                        stream = await _ollama.StreamChatAsync(wrappedCodePrompt, normalizedModel, temperature, maxTokens, cancellationToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogWarning(ex, "Ollama không phản hồi cho skill /code. Chuyển sang Pollinations AI.");
+                        stream = await _pollinations.StreamChatAsync(wrappedCodePrompt, "openai", temperature, maxTokens, cancellationToken);
+                    }
                 }
                 else if (_openRouter.HasValidApiKey())
                 {
@@ -402,8 +437,16 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
                 }
                 else
                 {
-                    _logger?.LogInformation("Skill /code định tuyến sang Ollama Local (cow-ai-local) cho prompt.");
-                    stream = await _ollama.StreamChatAsync(wrappedCodePrompt, "cow-ai-local", temperature, maxTokens, cancellationToken);
+                    try
+                    {
+                        _logger?.LogInformation("Skill /code định tuyến sang Ollama Local (cow-ai-local) cho prompt.");
+                        stream = await _ollama.StreamChatAsync(wrappedCodePrompt, "cow-ai-local", temperature, maxTokens, cancellationToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogWarning(ex, "Ollama Local chưa sẵn sàng. Chuyển sang Pollinations AI cho skill /code.");
+                        stream = await _pollinations.StreamChatAsync(wrappedCodePrompt, "openai", temperature, maxTokens, cancellationToken);
+                    }
                 }
 
                 using var reader = new StreamReader(stream);
@@ -556,15 +599,62 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
             {
                 // Client ngắt kết nối
             }
-            catch (InvalidOperationException ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                _logger?.LogWarning(ex, "Cảnh báo cấu hình Ollama cho prompt '{Prompt}' và model '{Model}'", prompt, normalizedModel);
-                await SendSafeSseErrorAsync(ex.Message, cancellationToken);
-            }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                _logger?.LogError(ex, "Lỗi khi gọi Ollama Service cho prompt '{Prompt}' và model '{Model}'", prompt, normalizedModel);
-                await SendSafeSseErrorAsync("Dịch vụ Ollama Cloud/Local hiện không thể phản hồi. Vui lòng kiểm tra API key hoặc kết nối Ollama.", cancellationToken);
+                _logger?.LogWarning(ex, "Ollama không phản hồi hoặc offline ({Message}) cho model '{Model}'. Tự động kích hoạt AI Fallback (Pollinations).", ex.Message, normalizedModel);
+                try
+                {
+                    var fallbackStream = await _pollinations.StreamChatAsync(prompt, "openai", temperature, maxTokens, cancellationToken);
+                    using var reader = new StreamReader(fallbackStream);
+                    string? line;
+                    while (!cancellationToken.IsCancellationRequested && (line = await reader.ReadLineAsync(cancellationToken)) != null)
+                    {
+                        if (line.StartsWith("data: "))
+                        {
+                            var data = line.Substring(6).Trim();
+                            if (data == "[DONE]")
+                            {
+                                await Response.WriteAsync("data: [DONE]\n\n", cancellationToken);
+                                await Response.Body.FlushAsync(cancellationToken);
+                                ollamaDoneSent = true;
+                                break;
+                            }
+                            if (!string.IsNullOrEmpty(data))
+                            {
+                                await Response.WriteAsync($"data: {data}\n\n", cancellationToken);
+                                await Response.Body.FlushAsync(cancellationToken);
+                            }
+                        }
+                        else if (line.StartsWith("data:"))
+                        {
+                            var data = line.Substring(5).Trim();
+                            if (data == "[DONE]")
+                            {
+                                await Response.WriteAsync("data: [DONE]\n\n", cancellationToken);
+                                await Response.Body.FlushAsync(cancellationToken);
+                                ollamaDoneSent = true;
+                                break;
+                            }
+                            if (!string.IsNullOrEmpty(data))
+                            {
+                                await Response.WriteAsync($"data: {data}\n\n", cancellationToken);
+                                await Response.Body.FlushAsync(cancellationToken);
+                            }
+                        }
+                    }
+
+                    if (!ollamaDoneSent && !cancellationToken.IsCancellationRequested)
+                    {
+                        await Response.WriteAsync("data: [DONE]\n\n", cancellationToken);
+                        await Response.Body.FlushAsync(cancellationToken);
+                    }
+                    return new EmptyResult();
+                }
+                catch (Exception fallbackEx)
+                {
+                    _logger?.LogError(fallbackEx, "Cả Ollama và Pollinations đều không thể phản hồi.");
+                    await SendSafeSseErrorAsync("Hệ thống AI hiện đang bận. Vui lòng thử lại sau.", cancellationToken);
+                }
             }
 
             return new EmptyResult();
@@ -593,8 +683,16 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
             }
             else
             {
-                _logger?.LogInformation("OpenRouter:ApiKey chưa cấu hình — tự động chuyển sang Ollama Local (cow-ai-local) cho prompt.");
-                stream = await _ollama.StreamChatAsync(prompt, "cow-ai-local", temperature, maxTokens, cancellationToken);
+                try
+                {
+                    _logger?.LogInformation("OpenRouter:ApiKey chưa cấu hình — thử gọi Ollama Local (cow-ai-local) cho prompt.");
+                    stream = await _ollama.StreamChatAsync(prompt, "cow-ai-local", temperature, maxTokens, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "Ollama Local offline. Tự động chuyển tiếp sang Pollinations AI Fallback.");
+                    stream = await _pollinations.StreamChatAsync(prompt, "openai", temperature, maxTokens, cancellationToken);
+                }
             }
 
             using var reader = new StreamReader(stream);
@@ -647,8 +745,42 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger?.LogError(ex, "Lỗi xảy ra trong StreamChat cho prompt '{Prompt}' và model '{Model}'", prompt, modelToUse);
-            await SendSafeSseErrorAsync("Hệ thống AI hiện đang bận. Vui lòng thử lại sau ít phút.", cancellationToken);
+            _logger?.LogWarning(ex, "Lỗi xảy ra trong StreamChat cho prompt '{Prompt}' và model '{Model}'. Thử kích hoạt Pollinations AI Fallback.", prompt, modelToUse);
+            try
+            {
+                var fallbackStream = await _pollinations.StreamChatAsync(prompt, "openai", temperature, maxTokens, cancellationToken);
+                using var fallbackReader = new StreamReader(fallbackStream);
+                string? line;
+                while (!cancellationToken.IsCancellationRequested && (line = await fallbackReader.ReadLineAsync(cancellationToken)) != null)
+                {
+                    if (line.StartsWith("data: "))
+                    {
+                        var data = line.Substring(6).Trim();
+                        if (data == "[DONE]")
+                        {
+                            await Response.WriteAsync("data: [DONE]\n\n", cancellationToken);
+                            await Response.Body.FlushAsync(cancellationToken);
+                            doneSent = true;
+                            break;
+                        }
+                        if (!string.IsNullOrEmpty(data))
+                        {
+                            await Response.WriteAsync($"data: {data}\n\n", cancellationToken);
+                            await Response.Body.FlushAsync(cancellationToken);
+                        }
+                    }
+                }
+                if (!doneSent && !cancellationToken.IsCancellationRequested)
+                {
+                    await Response.WriteAsync("data: [DONE]\n\n", cancellationToken);
+                    await Response.Body.FlushAsync(cancellationToken);
+                }
+            }
+            catch (Exception ex2)
+            {
+                _logger?.LogError(ex2, "Cả luồng chính và Pollinations Fallback đều lỗi cho prompt: {Prompt}", prompt);
+                await SendSafeSseErrorAsync("Hệ thống AI hiện đang bận. Vui lòng thử lại sau ít phút.", cancellationToken);
+            }
         }
 
         return new EmptyResult();
@@ -768,31 +900,70 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
         return int.TryParse(raw, out var uid) ? uid : null;
     }
 
-    private async Task<int> GetEffectiveUserIdAsync(CancellationToken ct = default)
-    {
-        var authId = GetAuthenticatedUserId();
-        if (authId.HasValue) return authId.Value;
-        var first = await _db.Users.OrderBy(u => u.Id).FirstOrDefaultAsync(ct);
-        return first?.Id ?? 1;
-    }
-
     [HttpGet("/api/agent/workspace/list")]
     public async Task<IActionResult> ListUserWorkspaces(CancellationToken cancellationToken)
     {
-        var userId = await GetEffectiveUserIdAsync(cancellationToken);
+        var authId = GetAuthenticatedUserId();
+        if (!authId.HasValue)
+        {
+            return Ok(new { success = true, projects = Array.Empty<object>() });
+        }
 
         var rows = await _db.WorkspaceSessions
-            .Where(x => x.UserId == userId)
+            .Where(x => x.UserId == authId.Value)
             .OrderByDescending(x => x.UpdatedAt)
             .ToListAsync(cancellationToken);
 
+        // Tự động đồng bộ các ChatSession có WorkspacePath hợp lệ nhưng chưa có trong WorkspaceSessions
+        var chatSessionsWithWs = await _db.ChatSessions
+            .Where(x => x.UserId == authId.Value && !string.IsNullOrWhiteSpace(x.WorkspacePath))
+            .ToListAsync(cancellationToken);
+
+        foreach (var cs in chatSessionsWithWs)
+        {
+            var sid = cs.Id.ToString();
+            var normCsPath = Path.GetFullPath(cs.WorkspacePath!).TrimEnd('\\', '/');
+            if (!rows.Any(r => r.SessionId == sid || Path.GetFullPath(r.RootPath).TrimEnd('\\', '/').Equals(normCsPath, StringComparison.OrdinalIgnoreCase)) && Directory.Exists(cs.WorkspacePath))
+            {
+                var newWs = await UpsertWorkspaceSessionAsync(sid, cs.WorkspacePath, "server_path", false, cancellationToken, null, authId.Value);
+                rows.Add(newWs);
+            }
+        }
+
         var validProjects = new List<object>();
+        var seenNormalizedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var duplicatesToDelete = new List<WorkspaceSession>();
+
         foreach (var ws in rows)
         {
             await TryAutoUpgradeWorkspaceToRealDiskAsync(ws, cancellationToken);
             if (!Directory.Exists(ws.RootPath)) continue;
+
+            var normPath = Path.GetFullPath(ws.RootPath).TrimEnd('\\', '/');
+            if (!seenNormalizedPaths.Add(normPath))
+            {
+                // Trùng lặp đường dẫn thực tế trên ổ đĩa -> gom lại để xóa bản ghi thừa
+                duplicatesToDelete.Add(ws);
+                continue;
+            }
+
+            var realCount = _workspaceRag.CountRealWorkspaceFiles(ws.RootPath);
+            if (ws.FileCount != realCount)
+            {
+                ws.FileCount = realCount;
+                ws.UpdatedAt = DateTime.UtcNow;
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+
             var trashItems = await _workspaceRag.LoadTrashManifestAsync(ws.RootPath, ws.SessionId, cancellationToken);
             validProjects.Add(ToWorkspaceDto(ws, trashItems.Count(t => !t.Restored)));
+        }
+
+        // Tự động dọn dẹp các bản ghi workspace trùng lặp trong CSDL
+        if (duplicatesToDelete.Count > 0)
+        {
+            _db.WorkspaceSessions.RemoveRange(duplicatesToDelete);
+            await _db.SaveChangesAsync(cancellationToken);
         }
 
         return Ok(new { success = true, projects = validProjects });
@@ -801,7 +972,12 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
     [HttpPost("/api/agent/workspace/pick-native-folder")]
     public async Task<IActionResult> PickNativeWorkspaceFolder([FromBody] PickNativeFolderRequest? req, CancellationToken cancellationToken)
     {
-        var userId = await GetEffectiveUserIdAsync(cancellationToken);
+        var authId = GetAuthenticatedUserId();
+        if (!authId.HasValue)
+        {
+            return Unauthorized(new { success = false, error = "Vui lòng đăng nhập tài khoản để gắn thư mục vào dự án." });
+        }
+        var userId = authId.Value;
 
         var (pickedOk, selectedPath, pickErr) = await _directoryAgent.PickNativeFolderOnWindowsAsync(req?.InitialPath, cancellationToken);
         if (!pickedOk || string.IsNullOrWhiteSpace(selectedPath))
@@ -814,29 +990,92 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
             return BadRequest(new { success = false, error = "Bị chặn: không được gắn thư mục hệ thống hoặc ổ đĩa gốc." });
         }
 
-        if (!string.IsNullOrWhiteSpace(req?.SessionId))
+        var normSelectedPath = Path.GetFullPath(selectedPath).TrimEnd('\\', '/');
+        var folderName = new DirectoryInfo(normSelectedPath).Name;
+        string effectiveSessionId = req?.SessionId?.Trim() ?? string.Empty;
+        ChatSession? chatSession = null;
+
+        if (int.TryParse(effectiveSessionId, out var parsedId))
         {
-            var ws = await UpsertWorkspaceSessionAsync(req.SessionId, selectedPath, "server_path", req.AutoApprove, cancellationToken, null, userId);
-            var trashItems = await _workspaceRag.LoadTrashManifestAsync(ws.RootPath, ws.SessionId, cancellationToken);
-            return Ok(new
-            {
-                success = true,
-                selectedPath,
-                workspace = ToWorkspaceDto(ws, trashItems.Count(t => !t.Restored))
-            });
+            chatSession = await _db.ChatSessions.FirstOrDefaultAsync(x => x.Id == parsedId && x.UserId == userId, cancellationToken);
         }
 
-        return Ok(new { success = true, selectedPath });
+        // Kiểm tra xem người dùng này đã có WorkspaceSession nào cho cùng thư mục hay chưa
+        var existingForPath = await _db.WorkspaceSessions
+            .Where(x => x.UserId == userId)
+            .ToListAsync(cancellationToken);
+        var matchedExisting = existingForPath.FirstOrDefault(x => Path.GetFullPath(x.RootPath).TrimEnd('\\', '/').Equals(normSelectedPath, StringComparison.OrdinalIgnoreCase));
+
+        if (matchedExisting != null)
+        {
+            effectiveSessionId = matchedExisting.SessionId;
+            if (int.TryParse(effectiveSessionId, out var existingChatId))
+            {
+                chatSession = await _db.ChatSessions.FirstOrDefaultAsync(x => x.Id == existingChatId && x.UserId == userId, cancellationToken);
+            }
+        }
+
+        if (chatSession == null)
+        {
+            var existingChatWithPath = (await _db.ChatSessions
+                .Where(x => x.UserId == userId && !string.IsNullOrWhiteSpace(x.WorkspacePath))
+                .ToListAsync(cancellationToken))
+                .FirstOrDefault(x => Path.GetFullPath(x.WorkspacePath!).TrimEnd('\\', '/').Equals(normSelectedPath, StringComparison.OrdinalIgnoreCase));
+
+            if (existingChatWithPath != null)
+            {
+                chatSession = existingChatWithPath;
+                effectiveSessionId = chatSession.Id.ToString();
+            }
+        }
+
+        if (chatSession == null)
+        {
+            chatSession = new ChatSession
+            {
+                UserId = userId,
+                Title = "Dự án: " + folderName,
+                WorkspacePath = normSelectedPath,
+                DefaultModel = "cow-ai:latest",
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            _db.ChatSessions.Add(chatSession);
+            await _db.SaveChangesAsync(cancellationToken);
+            effectiveSessionId = chatSession.Id.ToString();
+        }
+        else
+        {
+            chatSession.WorkspacePath = normSelectedPath;
+            chatSession.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
+        var ws = await UpsertWorkspaceSessionAsync(effectiveSessionId, normSelectedPath, "server_path", req?.AutoApprove ?? false, cancellationToken, folderName, userId);
+        var trashItems = await _workspaceRag.LoadTrashManifestAsync(ws.RootPath, ws.SessionId, cancellationToken);
+        return Ok(new
+        {
+            success = true,
+            selectedPath = normSelectedPath,
+            sessionId = effectiveSessionId,
+            chatSessionId = chatSession.Id,
+            workspace = ToWorkspaceDto(ws, trashItems.Count(t => !t.Restored))
+        });
     }
 
     [HttpPost("/api/agent/workspace/bind")]
     public async Task<IActionResult> BindWorkspace([FromBody] BindWorkspaceRequest? req, CancellationToken cancellationToken)
     {
-        var userId = await GetEffectiveUserIdAsync(cancellationToken);
-
-        if (req == null || string.IsNullOrWhiteSpace(req.SessionId) || string.IsNullOrWhiteSpace(req.Path))
+        var authId = GetAuthenticatedUserId();
+        if (!authId.HasValue)
         {
-            return BadRequest(new { success = false, error = "Thiếu sessionId hoặc đường dẫn thư mục." });
+            return Unauthorized(new { success = false, error = "Vui lòng đăng nhập tài khoản để gắn thư mục vào dự án." });
+        }
+        var userId = authId.Value;
+
+        if (req == null || string.IsNullOrWhiteSpace(req.Path))
+        {
+            return BadRequest(new { success = false, error = "Thiếu đường dẫn thư mục." });
         }
 
         var absPath = Path.GetFullPath(req.Path.Trim());
@@ -849,12 +1088,45 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
             return BadRequest(new { success = false, error = "Bị chặn: không được gắn thư mục hệ thống hoặc ổ đĩa gốc." });
         }
 
-        var ws = await UpsertWorkspaceSessionAsync(req.SessionId, absPath, "server_path", req.AutoApprove, cancellationToken, null, userId);
+        var folderName = new DirectoryInfo(absPath).Name;
+        string effectiveSessionId = req.SessionId?.Trim() ?? string.Empty;
+        ChatSession? chatSession = null;
+
+        if (int.TryParse(effectiveSessionId, out var parsedId))
+        {
+            chatSession = await _db.ChatSessions.FirstOrDefaultAsync(x => x.Id == parsedId && x.UserId == userId, cancellationToken);
+        }
+
+        if (chatSession == null)
+        {
+            chatSession = new ChatSession
+            {
+                UserId = userId,
+                Title = "Dự án: " + folderName,
+                WorkspacePath = absPath,
+                DefaultModel = "cow-ai:latest",
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            _db.ChatSessions.Add(chatSession);
+            await _db.SaveChangesAsync(cancellationToken);
+            effectiveSessionId = chatSession.Id.ToString();
+        }
+        else
+        {
+            chatSession.WorkspacePath = absPath;
+            chatSession.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
+        var ws = await UpsertWorkspaceSessionAsync(effectiveSessionId, absPath, "server_path", req.AutoApprove, cancellationToken, folderName, userId);
         var trashItems = await _workspaceRag.LoadTrashManifestAsync(ws.RootPath, ws.SessionId, cancellationToken);
 
         return Ok(new
         {
             success = true,
+            sessionId = effectiveSessionId,
+            chatSessionId = chatSession.Id,
             workspace = ToWorkspaceDto(ws, trashItems.Count(t => !t.Restored))
         });
     }
@@ -868,7 +1140,12 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
         [FromForm] List<string>? relativePaths,
         CancellationToken cancellationToken)
     {
-        var userId = await GetEffectiveUserIdAsync(cancellationToken);
+        var authId = GetAuthenticatedUserId();
+        if (!authId.HasValue)
+        {
+            return Unauthorized(new { success = false, error = "Vui lòng đăng nhập để tải thư mục lên dự án." });
+        }
+        var userId = authId.Value;
 
         if (string.IsNullOrWhiteSpace(sessionId) || files == null || files.Count == 0)
         {
@@ -975,6 +1252,14 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
         if (!Directory.Exists(ws.RootPath))
         {
             return Ok(new { success = true, bound = false });
+        }
+
+        var realCount = _workspaceRag.CountRealWorkspaceFiles(ws.RootPath);
+        if (ws.FileCount != realCount)
+        {
+            ws.FileCount = realCount;
+            ws.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(cancellationToken);
         }
 
         var trashItems = await _workspaceRag.LoadTrashManifestAsync(ws.RootPath, ws.SessionId, cancellationToken);
@@ -1127,13 +1412,83 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
         if (req == null || string.IsNullOrWhiteSpace(req.SessionId))
             return BadRequest(new { success = false, error = "Thiếu sessionId." });
 
-        var ws = await _db.WorkspaceSessions.FirstOrDefaultAsync(x => x.SessionId == req.SessionId.Trim(), cancellationToken);
-        if (ws != null)
+        var sid = req.SessionId.Trim();
+        var authId = GetAuthenticatedUserId();
+
+        var query = _db.WorkspaceSessions.AsQueryable();
+        if (authId.HasValue) query = query.Where(x => x.UserId == authId.Value);
+
+        var wsList = await query.Where(x => x.SessionId == sid).ToListAsync(cancellationToken);
+        string? rootPathToClean = wsList.FirstOrDefault()?.RootPath;
+
+        if (wsList.Count > 0)
         {
-            _db.WorkspaceSessions.Remove(ws);
-            await _db.SaveChangesAsync(cancellationToken);
+            _db.WorkspaceSessions.RemoveRange(wsList);
         }
 
+        // Nếu có rootPath, xóa sạch toàn bộ các bản ghi duplicate khác trỏ cùng thư mục của user này
+        if (!string.IsNullOrWhiteSpace(rootPathToClean) && authId.HasValue)
+        {
+            var normTarget = Path.GetFullPath(rootPathToClean).TrimEnd('\\', '/');
+            var duplicates = await _db.WorkspaceSessions
+                .Where(x => x.UserId == authId.Value)
+                .ToListAsync(cancellationToken);
+            var toRemove = duplicates.Where(x => Path.GetFullPath(x.RootPath).TrimEnd('\\', '/').Equals(normTarget, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (toRemove.Count > 0)
+            {
+                _db.WorkspaceSessions.RemoveRange(toRemove);
+            }
+        }
+
+        if (int.TryParse(sid, out var chatSessId))
+        {
+            var chatSess = await _db.ChatSessions
+                .Include(s => s.Messages)
+                .FirstOrDefaultAsync(x => x.Id == chatSessId, cancellationToken);
+            if (chatSess != null)
+            {
+                if (string.IsNullOrWhiteSpace(rootPathToClean) && !string.IsNullOrWhiteSpace(chatSess.WorkspacePath))
+                {
+                    rootPathToClean = chatSess.WorkspacePath;
+                }
+                if (chatSess.Messages.Count == 0 && (chatSess.Title?.StartsWith("Dự án:", StringComparison.OrdinalIgnoreCase) ?? false))
+                {
+                    _db.ChatSessions.Remove(chatSess);
+                }
+                else
+                {
+                    chatSess.WorkspacePath = null;
+                    chatSess.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+        }
+
+        // Gỡ WorkspacePath (và dọn phiên dự án rỗng) trên mọi ChatSession khác cùng trỏ vào thư mục vừa đóng
+        if (!string.IsNullOrWhiteSpace(rootPathToClean) && authId.HasValue)
+        {
+            var normTarget = Path.GetFullPath(rootPathToClean).TrimEnd('\\', '/');
+            var userChatsWithWs = await _db.ChatSessions
+                .Include(s => s.Messages)
+                .Where(x => x.UserId == authId.Value && !string.IsNullOrWhiteSpace(x.WorkspacePath))
+                .ToListAsync(cancellationToken);
+            foreach (var cs in userChatsWithWs)
+            {
+                if (Path.GetFullPath(cs.WorkspacePath!).TrimEnd('\\', '/').Equals(normTarget, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (cs.Messages.Count == 0 && (cs.Title?.StartsWith("Dự án:", StringComparison.OrdinalIgnoreCase) ?? false))
+                    {
+                        _db.ChatSessions.Remove(cs);
+                    }
+                    else
+                    {
+                        cs.WorkspacePath = null;
+                        cs.UpdatedAt = DateTime.UtcNow;
+                    }
+                }
+            }
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
         return Ok(new { success = true });
     }
 
@@ -1198,28 +1553,36 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
     {
         var sid = sessionId.Trim();
         var cleanPath = Path.GetFullPath(absPath);
+        var normPath = cleanPath.TrimEnd('\\', '/');
         var folderName = string.IsNullOrWhiteSpace(customDisplayName)
             ? new DirectoryInfo(cleanPath).Name
             : customDisplayName.Trim();
 
-        int fileCount = 0;
+        int fileCount = _workspaceRag.CountRealWorkspaceFiles(cleanPath);
         try
         {
-            var idxJson = await _workspaceRag.IndexWorkspaceAsync(cleanPath, ct);
-            using var doc = System.Text.Json.JsonDocument.Parse(idxJson);
-            if (doc.RootElement.TryGetProperty("fileCount", out var fc)) fileCount = fc.GetInt32();
+            await _workspaceRag.IndexWorkspaceAsync(cleanPath, ct);
         }
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Không thể lập chỉ mục RAG ngay khi bind {Path}", cleanPath);
         }
 
+        var effectiveUid = userId ?? GetAuthenticatedUserId();
+
+        // Tìm theo SessionId hoặc theo RootPath cùng UserId để tránh tạo bản ghi trùng lặp
         var existing = await _db.WorkspaceSessions.FirstOrDefaultAsync(x => x.SessionId == sid, ct);
+        if (existing == null && effectiveUid.HasValue)
+        {
+            var allUserWs = await _db.WorkspaceSessions.Where(x => x.UserId == effectiveUid.Value).ToListAsync(ct);
+            existing = allUserWs.FirstOrDefault(x => Path.GetFullPath(x.RootPath).TrimEnd('\\', '/').Equals(normPath, StringComparison.OrdinalIgnoreCase));
+        }
+
         if (existing == null)
         {
             existing = new WorkspaceSession
             {
-                UserId = userId ?? GetAuthenticatedUserId(),
+                UserId = effectiveUid,
                 SessionId = sid,
                 FolderName = folderName,
                 RootPath = cleanPath,
@@ -1235,7 +1598,8 @@ Agent sẵn sàng tiếp nhận các yêu cầu lập trình và thao tác trự
         }
         else
         {
-            if (userId.HasValue) existing.UserId = userId;
+            if (effectiveUid.HasValue) existing.UserId = effectiveUid;
+            existing.SessionId = sid;
             existing.FolderName = folderName;
             existing.RootPath = cleanPath;
             existing.SourceType = sourceType;

@@ -99,25 +99,15 @@ public class StudioController : Controller
         List<Project> projects = new();
         Project? activeProject = null;
 
-        if (isAuthenticated && CurrentUserId.HasValue)
-        {
-            var userId = CurrentUserId.Value;
-            projects = await _studioService.GetUserProjectsAsync(userId);
+        var targetUserId = CurrentUserId ?? EffectiveUserId;
+        projects = await _studioService.GetUserProjectsAsync(targetUserId);
 
-            if (id.HasValue)
-            {
-                var requested = await _studioService.GetProjectAsync(id.Value);
-                if (requested != null && CanAccessProject(requested))
-                {
-                    activeProject = requested;
-                }
-            }
-        }
-        else
+        if (id.HasValue)
         {
-            if (id.HasValue)
+            var requested = await _studioService.GetProjectAsync(id.Value);
+            if (requested != null && CanAccessProject(requested))
             {
-                activeProject = await _studioService.GetProjectAsync(id.Value);
+                activeProject = requested;
             }
         }
 
@@ -156,17 +146,14 @@ public class StudioController : Controller
     [HttpPost("/api/studio/projects")]
     public async Task<IActionResult> CreateProject([FromBody] CreateProjectRequest req)
     {
-        if (User.Identity?.IsAuthenticated != true)
-        {
-            return Unauthorized(new { error = "Vui lòng đăng nhập để tạo dự án video bài giảng." });
-        }
+        var targetUserId = EffectiveUserId;
 
         if (req == null || string.IsNullOrWhiteSpace(req.Title))
         {
             return BadRequest(new { error = "Tiêu đề dự án không được để trống." });
         }
 
-        var project = await _studioService.CreateProjectAsync(CurrentUserId, req.Title, req.Description, req.Voice, req.AspectRatio, req.IsAspectLocked);
+        var project = await _studioService.CreateProjectAsync(targetUserId, req.Title, req.Description, req.Voice, req.AspectRatio, req.IsAspectLocked, req.VideoType);
         return Ok(project);
     }
 
@@ -581,7 +568,7 @@ public class StudioController : Controller
         var (success, error, planMarkdown) = await _studioService.GeneratePlanMarkdownAsync(
             id,
             req?.SourceContent ?? string.Empty,
-            req?.VideoType ?? "comparison",
+            "sequential", // Bản  khóa hoàn toàn comparison, ép kiểu sequential chuẩn Nen.md
             req?.Voice ?? "Hải Đăng",
             req?.AvatarUrls ?? new List<string>(),
             req?.SequentialSubMode ?? "auto",
@@ -654,7 +641,7 @@ public class StudioController : Controller
 public class GeneratePlanRequest
 {
     public string? SourceContent { get; set; }
-    public string? VideoType { get; set; } = "comparison";
+    public string? VideoType { get; set; } = "sequential";
     public string? SequentialSubMode { get; set; } = "auto";
     public string? DurationPreset { get; set; } = "auto";
     public string? Voice { get; set; }
@@ -690,6 +677,7 @@ public class CreateProjectRequest
     public string? Voice { get; set; }
     public string? AspectRatio { get; set; } = "16:9";
     public bool IsAspectLocked { get; set; } = false;
+    public string? VideoType { get; set; } = "sequential";
 }
 
 public class GenerateScriptRequest

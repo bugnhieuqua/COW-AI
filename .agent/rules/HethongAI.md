@@ -13,7 +13,7 @@
 │   $ai->chat("Tìm phòng gần trường...")      →  Nhiệm vụ: Chat AI   │
 │   $ai->vision("Phân tích ảnh này...", $img) →  Nhiệm vụ: Vision   │
 │                                                                     │
-│   Gọi duy nhất: http://localhost:20128/v1/chat/completions         │
+│   Gọi duy nhất: http://localhost:20128//chat/completions         │
 │   Dùng duy nhất: OMNIROUTE_API_KEY (key của OmniRoute)             │
 └────────────────────────────┬────────────────────────────────────────┘
                              │
@@ -56,7 +56,7 @@
 # ============================================
 # OMNIROUTE GATEWAY
 # ============================================
-OMNIROUTE_BASE_URL=http://localhost:20128/v1
+OMNIROUTE_BASE_URL=http://localhost:20128/
 OMNIROUTE_API_KEY=sk-your-omniroute-generated-key
 
 # ============================================
@@ -107,7 +107,7 @@ OLLAMA_CLOUD_API_KEY=your-ollama-cloud-key
 # ============================================
 # OPENROUTER (Fallback - Đa model)
 # ============================================
-OPENROUTER_API_KEY=sk-or-v1-your-openrouter-key
+OPENROUTER_API_KEY=sk-or--your-openrouter-key
 
 # ============================================
 # GOOGLE AI (Gemini 3.8 Flash)
@@ -119,7 +119,7 @@ GOOGLE_AI_API_KEY=your-google-ai-key
 
 | Biến                    | Nơi lưu         | Lấy từ đâu                           | Bắt buộc |
 | ------------------------ | ----------------- | ---------------------------------------- | ---------- |
-| `OMNIROUTE_BASE_URL`   | App`.env`       | Cố định:`http://localhost:20128/v1` | ✅         |
+| `OMNIROUTE_BASE_URL`   | App`.env`       | Cố định:`http://localhost:20128/` | ✅         |
 | `OMNIROUTE_API_KEY`    | App`.env`       | Dashboard → Endpoints                   | ✅         |
 | `GROQ_API_KEY`         | OmniRoute`.env` | `console.groq.com`                     | ✅         |
 | `OLLAMA_CLOUD_API_KEY` | OmniRoute`.env` | `ollama.com/settings/keys`             | ✅         |
@@ -199,21 +199,21 @@ Trong Dashboard OmniRoute, vào **Providers** → **Add Provider**:
 
 - Chọn provider: **Groq**
 - API Key: `gsk_...` (lấy từ `console.groq.com`)
-- Base URL: `https://api.groq.com/openai/v1`
+- Base URL: `https://api.groq.com/openai/`
 - Free tier: 30 req/phút, 1.000 req/ngày
 
 **Ollama Cloud (Vision):**
 
 - Chọn provider: **Ollama Cloud**
 - API Key: lấy từ `ollama.com/settings/keys`
-- Base URL: `https://ollama.com/v1`
+- Base URL: `https://ollama.com/`
 - Free tier: session/weekly limits (không công bố)
 
 **OpenRouter (Fallback):**
 
 - Chọn provider: **OpenRouter**
-- API Key: `sk-or-v1-...` (lấy từ `openrouter.ai/keys`)
-- Base URL: `https://openrouter.ai/api/v1`
+- API Key: `sk-or--...` (lấy từ `openrouter.ai/keys`)
+- Base URL: `https://openrouter.ai/api/`
 - Free tier: 20 req/phút, 50 req/ngày
 
 **Google AI (Gemini 3.8 Flash):**
@@ -489,7 +489,7 @@ OmniRoute Gateway
 - [ ] Generate API key cho ứng dụng
 - [ ] Test bằng curl:
   ```bash
-  curl http://localhost:20128/v1/chat/completions \
+  curl http://localhost:20128//chat/completions \
     -H "Authorization: Bearer sk-your-omniroute-key" \
     -H "Content-Type: application/json" \
     -d '{"model":"auto/fast","messages":[{"role":"user","content":"Hello"}]}'
@@ -559,7 +559,7 @@ Kiến trúc này mang lại:
 
 | Lợi ích                                   | Mô tả                                                |
 | ------------------------------------------- | ------------------------------------------------------ |
-| **Một endpoint duy nhất**           | PHP chỉ cần gọi`http://localhost:20128/v1`        |
+| **Một endpoint duy nhất**           | PHP chỉ cần gọi`http://localhost:20128/`        |
 | **Một API key duy nhất**            | PHP chỉ cần key do OmniRoute sinh ra                 |
 | **Fallback tự động**               | Không bao giờ gián đoạn dịch vụ                 |
 | **Tối ưu chi phí**                 | Groq miễn phí cho chat, Gemini 3.8 Flash cho vision  |

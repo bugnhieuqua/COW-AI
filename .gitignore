@@ -23,8 +23,16 @@ Data/*.db-wal
 # ====================================================================
 *.pptx
 Slide_*.pptx
-Plan/*.docx
-Plan/*.pptx
+Plan/
+docs/output/
+scripts/report/
+video_studio/
+*.mp4
+*.webm
+wwwroot/assets/studio/audio/bgm_48k.wav
+.impeccable/
+.markitdown/
+skills-lock.json
 
 # ====================================================================
 # GENERATED STUDIO MEDIA & RENDER OUTPUTS

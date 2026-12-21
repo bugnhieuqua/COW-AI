@@ -160,10 +160,6 @@ builder.Services.AddHttpClient("PollinationsText", client =>
     client.Timeout = TimeSpan.FromSeconds(25);
 });
 
-// Đăng ký dịch vụ Edge TTS (Facade Pattern)
-builder.Services.AddSingleton<EdgeTtsClient>();
-builder.Services.AddScoped<ITtsService, TtsService>();
-
 var app = builder.Build();
 
 // Tự động tạo mới CSDL PostgreSQL (cowai_db), khởi tạo Schema & tài khoản Admin mặc định
@@ -233,6 +229,31 @@ using (var scope = app.Services.CreateScope())
         );
         ALTER TABLE ""WorkspaceSessions"" ADD COLUMN IF NOT EXISTS ""UserId"" INTEGER NULL;
 
+        CREATE TABLE IF NOT EXISTS ""ChatSessions"" (
+            ""Id"" SERIAL PRIMARY KEY,
+            ""UserId"" INTEGER NOT NULL,
+            ""Title"" VARCHAR(200) NOT NULL DEFAULT 'Phiên trò chuyện mới',
+            ""WorkspacePath"" VARCHAR(500) NULL,
+            ""DefaultModel"" VARCHAR(50) NULL DEFAULT 'cow-ai:latest',
+            ""CreatedAt"" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            ""UpdatedAt"" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            CONSTRAINT ""FK_ChatSessions_Users"" FOREIGN KEY (""UserId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS ""IX_ChatSessions_UserId"" ON ""ChatSessions"" (""UserId"");
+
+        CREATE TABLE IF NOT EXISTS ""ChatMessages"" (
+            ""Id"" SERIAL PRIMARY KEY,
+            ""SessionId"" INTEGER NOT NULL,
+            ""Role"" VARCHAR(20) NOT NULL DEFAULT 'user',
+            ""Content"" TEXT NOT NULL,
+            ""Model"" VARCHAR(50) NULL,
+            ""MetadataJson"" TEXT NULL,
+            ""CreatedAt"" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            CONSTRAINT ""FK_ChatMessages_ChatSessions"" FOREIGN KEY (""SessionId"") REFERENCES ""ChatSessions"" (""Id"") ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS ""IX_ChatMessages_SessionId"" ON ""ChatMessages"" (""SessionId"");
+        CREATE INDEX IF NOT EXISTS ""IX_ChatMessages_CreatedAt"" ON ""ChatMessages"" (""CreatedAt"");
+
         DELETE FROM ""Scenes"" WHERE ""ProjectId"" IN (SELECT ""Id"" FROM ""Projects"" WHERE ""Title"" ILIKE '%OWASP%' OR ""Title"" ILIKE '%Dev vs%' OR ""Title"" ILIKE '%Dự án mới%' OR ""Title"" ILIKE '%Bài giảng mới%');
         DELETE FROM ""Projects"" WHERE ""Title"" ILIKE '%OWASP%' OR ""Title"" ILIKE '%Dev vs%' OR ""Title"" ILIKE '%Dự án mới%' OR ""Title"" ILIKE '%Bài giảng mới%' OR (""SourceFileName"" IS NULL AND (SELECT COUNT(*) FROM ""Scenes"" WHERE ""Scenes"".""ProjectId"" = ""Projects"".""Id"") = 0);
     ");
@@ -263,5 +284,12 @@ app.MapControllers();
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
+
+// Tự động khởi động ấm (Warm-up) Server âm thanh VieNeu-TTS 48kHz để phản hồi siêu tốc ngay lần gọi đầu tiên
+try
+{
+    app.Services.GetRequiredService<IVieNeuTtsService>().TriggerWarmUp();
+}
+catch { }
 
 app.Run();

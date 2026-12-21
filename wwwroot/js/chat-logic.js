@@ -257,6 +257,8 @@
       currentAudio = null;
     }
 
+    let nextAudioPrefetch = null;
+
     function playChunk(index) {
       if (session !== speakSessionId) return;
       if (index >= chunks.length) {
@@ -269,8 +271,22 @@
         audioUrl += '&voice=' + encodeURIComponent(voiceParam);
       }
 
-      const audio = new Audio(audioUrl);
+      // Tận dụng audio đã prefetch hoặc tạo mới
+      const audio = (nextAudioPrefetch && nextAudioPrefetch._chunkIndex === index)
+        ? nextAudioPrefetch
+        : new Audio(audioUrl);
       currentAudio = audio;
+      nextAudioPrefetch = null;
+
+      // Kỹ thuật Pipeline Prefetch: Nạp trước câu kế tiếp ở chế độ ngầm để loại bỏ 100% độ trễ giữa các câu
+      if (index + 1 < chunks.length) {
+        let nextUrl = '/api/tts/speak?text=' + encodeURIComponent(chunks[index + 1]);
+        if (voiceParam) nextUrl += '&voice=' + encodeURIComponent(voiceParam);
+        const pre = new Audio(nextUrl);
+        pre.preload = 'auto';
+        pre._chunkIndex = index + 1;
+        nextAudioPrefetch = pre;
+      }
 
       audio.onended = function () {
         if (session === speakSessionId) playChunk(index + 1);
@@ -282,7 +298,7 @@
             .then(function (st) {
               if (st && st.message) showSpeechStatusNotice(st.message, st.state === 'error');
             })
-            .catch(function () {});
+            .catch(function () { });
         }
         finish();
       };
@@ -301,7 +317,7 @@
             showSpeechStatusNotice(st.message || '⏳ Server âm thanh VieNeu-TTS 48kHz đang load model, vui lòng đợi...', st.state === 'error');
           }
         })
-        .catch(function () {})
+        .catch(function () { })
         .finally(function () {
           if (session === speakSessionId) playChunk(0);
         });
@@ -445,7 +461,7 @@
     /\b(?:api[_-]?key|secret[_-]?key)\b/i,
     /\bBearer\b/i,
     /\bsk-[a-zA-Z0-9_\-]{8,}\b/i,
-    /sk-or-v1/i,
+    /sk-or-/i,
     /<!DOCTYPE/i,
     /<html/i,
     /Internal\s+Server\s+Error/i,
@@ -472,7 +488,7 @@
     /OpenRouter:ApiKey/i,
     /OpenRouter__ApiKey/i,
     /OPENROUTER_API_KEY/i,
-    /\bsk-or-v1-[a-zA-Z0-9_\-]{12,}\b/i,
+    /\bsk-or--[a-zA-Z0-9_\-]{12,}\b/i,
     /dotnet\s+user-secrets/i,
     /Microsoft\.AspNetCore\.Diagnostics/i,
     /Unhandled\s+exception\b/i
@@ -745,7 +761,7 @@
           try {
             const errJson = await res.json();
             if (errJson && errJson.error) errMsg = errJson.error;
-          } catch (_) {}
+          } catch (_) { }
           throw new Error(errMsg);
         }
 
@@ -755,7 +771,7 @@
         }
 
         if (audioBlobUrl) {
-          try { URL.revokeObjectURL(audioBlobUrl); } catch (_) {}
+          try { URL.revokeObjectURL(audioBlobUrl); } catch (_) { }
         }
         audioBlobUrl = URL.createObjectURL(blob);
         downloadLink.href = audioBlobUrl;
@@ -885,7 +901,7 @@
     const heroHeader = document.getElementById('chatHeroHeader');
     const suggestionsGroup = document.getElementById('chatSuggestionsGroup');
     const hiddenSelectedModel = document.getElementById('hiddenSelectedModel') || document.getElementById('modelSelector');
-    const selectedModel = hiddenSelectedModel ? (hiddenSelectedModel.value || 'gemini') : 'gemini';
+    const selectedModel = hiddenSelectedModel ? (hiddenSelectedModel.value || 'cow-ai-local') : 'cow-ai-local';
 
     let rawPrompt = (customPrompt !== undefined && customPrompt !== null && typeof customPrompt === 'string'
       ? customPrompt
@@ -967,7 +983,7 @@
       scrollToBottom();
 
       if (window.CowAiHistoryStore) {
-        window.CowAiHistoryStore.addMessage('user', prompt, selectedModel);
+        await window.CowAiHistoryStore.addMessage('user', prompt, selectedModel);
         if (typeof window.renderSessionList === 'function') {
           window.renderSessionList();
         }
@@ -976,8 +992,8 @@
 
     // Chỉ phiên Dự án (kind=project) mới được gửi sessionId để Agent thao tác thư mục; đoạn chat thường KHÔNG BAO GIỜ gắn thư mục
     const activeSessionObj = window.CowAiHistoryStore ? window.CowAiHistoryStore.getActiveSession() : null;
-    const activeSessionId = (activeSessionObj && activeSessionObj.kind === 'project') ? activeSessionObj.id : '';
-    const autoApproveToggleEl = document.getElementById('workspaceAutoApproveToggle');
+    const activeSessionId = (activeSessionObj && (activeSessionObj.kind === 'project' || !!activeSessionObj.workspace)) ? String(activeSessionObj.id) : '';
+    const autoApproveToggleEl = document.getElementById('workspaceAutoApproveToggle') || document.getElementById('sidebarAutoApproveToggle');
     const autoApproveVal = !!(autoApproveToggleEl && autoApproveToggleEl.checked);
 
     // 4. Append AI Message Bubble to #chatHistory with typing indicator
@@ -1085,6 +1101,7 @@
     currentAbortController = new AbortController();
 
     let accumulatedMarkdown = '';
+    let isImageResponse = false;
     let isFirstToken = true;
     let agentStepsDetails = null;
     let agentStepsSummary = null;
@@ -1133,7 +1150,7 @@
       item.className = 'agent-step-item' + (isErr ? ' is-error' : '');
       const badgeLabel = step.phase === 'start' ? 'RUN'
         : step.phase === 'end' ? 'DONE'
-        : step.phase === 'error' ? 'ERR' : 'INFO';
+          : step.phase === 'error' ? 'ERR' : 'INFO';
       const previewTxt = step.preview ? String(step.preview).slice(0, 140) : '';
       item.innerHTML = `<span class="agent-step-item__badge">${badgeLabel}</span><span><strong>${escapeHtml(step.tool || 'agent')}</strong>${previewTxt ? ' — ' + escapeHtml(previewTxt) : ''}</span>`;
       agentStepsList.appendChild(item);
@@ -1243,6 +1260,8 @@
 
         if (json.is_image_url || json.image_url) {
           const imgUrl = json.is_image_url || json.image_url;
+          isImageResponse = true;
+          accumulatedMarkdown = `![image](${imgUrl})\n\n`;
           if (aiBubble) {
             renderImageInAiBubble(aiBubble, imgUrl, json.prompt || prompt, scrollToBottom);
           }
@@ -1385,8 +1404,10 @@
         promptInput.focus();
       }
       if (aiBubble && accumulatedMarkdown.trim() && !String(aiBubble.innerHTML || '').includes('ai-alert-error')) {
-        renderMarkdown(aiBubble, accumulatedMarkdown, false);
-        attachSpeakButton(aiBubble);
+        if (!isImageResponse) {
+          renderMarkdown(aiBubble, accumulatedMarkdown, false);
+          attachSpeakButton(aiBubble);
+        }
         if (window.CowAiHistoryStore) {
           window.CowAiHistoryStore.addMessage('assistant', accumulatedMarkdown, selectedModel);
           if (typeof window.renderSessionList === 'function') {
@@ -1751,14 +1772,14 @@
           'role="option" aria-selected="' + String(isActive) + '" data-skill-index="' + idx + '">' +
           '<span class="skills-popover__icon skills-popover__icon--' + escapeHtml(skill.badgeType || 'cloud') + '">' + getSkillIconSvg(skill.icon) + '</span>' +
           '<span class="skills-popover__body">' +
-            '<span class="skills-popover__top">' +
-              '<code class="skills-popover__cmd">' + escapeHtml(skill.command) + '</code>' +
-              '<span class="skills-popover__name">' + escapeHtml(skill.name) + '</span>' +
-              (skill.badge ? '<span class="' + badgeClass + '">' + escapeHtml(skill.badge) + '</span>' : '') +
-            '</span>' +
-            '<span class="skills-popover__desc">' + escapeHtml(skill.description || '') + '</span>' +
+          '<span class="skills-popover__top">' +
+          '<code class="skills-popover__cmd">' + escapeHtml(skill.command) + '</code>' +
+          '<span class="skills-popover__name">' + escapeHtml(skill.name) + '</span>' +
+          (skill.badge ? '<span class="' + badgeClass + '">' + escapeHtml(skill.badge) + '</span>' : '') +
           '</span>' +
-        '</button>';
+          '<span class="skills-popover__desc">' + escapeHtml(skill.description || '') + '</span>' +
+          '</span>' +
+          '</button>';
       });
 
       html += '</div>';
@@ -1943,6 +1964,9 @@
       clearChatBtn.addEventListener('click', function () {
         const card = document.getElementById('chatBoxCard');
         if (card) card.classList.add('hidden');
+        const box = document.getElementById('chatBox');
+        if (box) box.innerHTML = '';
+        resetChatUI();
       });
     }
 
@@ -2084,7 +2108,7 @@
     if (btnExitTts) {
       btnExitTts.addEventListener('click', function (e) {
         e.preventDefault();
-        selectModelByValue('gemini');
+        selectModelByValue('cow-ai-local');
       });
     }
 
@@ -2093,7 +2117,7 @@
     options.forEach(function (option) {
       option.addEventListener('click', function (e) {
         e.stopPropagation();
-        const val = option.getAttribute('data-value') || 'gemini';
+        const val = option.getAttribute('data-value') || 'cow-ai-local';
         selectModelByValue(val);
         trigger.setAttribute('aria-expanded', 'false');
         menu.classList.remove('active');
@@ -2777,7 +2801,7 @@
               : (st.online ? 'Ollama sẵn sàng' : 'Cloud Fallback');
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
 
     standardChips.forEach(function (chip) {
@@ -2994,7 +3018,10 @@
     let cachedServerProjects = [];
 
     function isUserAuthenticated() {
-      return true;
+      return typeof document !== 'undefined' &&
+        document.body &&
+        document.body.dataset &&
+        document.body.dataset.isAuthenticated === 'true';
     }
 
     function renderBanner(ws, sessionId) {
@@ -3081,21 +3108,25 @@
 
     async function refreshProjectsList() {
       const listEl = document.getElementById('sidebarProjectsList');
-      if (!listEl || !isUserAuthenticated()) return;
+      if (!listEl) return;
+      if (!isUserAuthenticated()) {
+        listEl.innerHTML = '<div class="cow-sidebar__empty">Chỉ hiển thị khi đã đăng nhập</div>';
+        return;
+      }
 
       try {
         const res = await fetch('/api/agent/workspace/list');
-        if (!res.ok) return;
+        if (!res.ok) {
+          cachedServerProjects = [];
+          renderProjectsList([]);
+          return;
+        }
         const data = await res.json();
         cachedServerProjects = Array.isArray(data.projects) ? data.projects : [];
         renderProjectsList(cachedServerProjects);
       } catch {
-        // Fallback: gom các workspace từ localStorage nếu có
-        const localSessions = window.CowAiHistoryStore ? window.CowAiHistoryStore.getSessions() : [];
-        const localProjs = localSessions
-          .filter(s => s.workspace && s.workspace.folderName)
-          .map(s => Object.assign({}, s.workspace, { sessionId: s.id }));
-        renderProjectsList(localProjs);
+        cachedServerProjects = [];
+        renderProjectsList([]);
       }
     }
 
@@ -3104,11 +3135,41 @@
       if (!listEl) return;
 
       const q = (filterText || '').trim().toLowerCase();
-      const filtered = (projects || []).filter(p => !q || (p.folderName || '').toLowerCase().includes(q));
+      // Khử trùng lặp dự án theo đường dẫn rootPath và tên thư mục
+      const seenPaths = new Set();
+      const uniqueProjects = [];
+      (projects || []).forEach(p => {
+        const key = (p.rootPath || p.folderName || '').toLowerCase().trim();
+        if (key && !seenPaths.has(key)) {
+          seenPaths.add(key);
+          uniqueProjects.push(p);
+        }
+      });
+
+      const filtered = uniqueProjects.filter(p => !q || (p.folderName || '').toLowerCase().includes(q));
       const activeSid = window.CowAiHistoryStore ? window.CowAiHistoryStore.getActiveSessionId() : null;
 
       if (filtered.length === 0) {
-        listEl.innerHTML = '<div class="cow-sidebar__empty">Không có dự án</div>';
+        listEl.innerHTML = `
+          <div class="cow-sidebar__empty-card">
+            <svg class="cow-sidebar__empty-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span class="cow-sidebar__empty-text">Chưa gắn thư mục dự án nào cho Agent</span>
+            <button type="button" class="cow-sidebar__empty-btn" id="sidebarEmptyAddProjectBtn">
+              + Mở thư mục dự án
+            </button>
+          </div>
+        `;
+        const emptyBtn = document.getElementById('sidebarEmptyAddProjectBtn');
+        if (emptyBtn) {
+          emptyBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            if (typeof window.CowAiTriggerDirectFolderPicker === 'function') {
+              window.CowAiTriggerDirectFolderPicker();
+            }
+          });
+        }
         return;
       }
 
@@ -3154,65 +3215,102 @@
       });
     }
 
-    function activateProjectSession(proj) {
-      if (!proj || !proj.sessionId) return;
+    async function activateProjectSession(proj) {
+      if (!proj || !isUserAuthenticated()) return;
       if (window.location.pathname !== '/' && window.location.pathname.toLowerCase() !== '/home/index') {
-        localStorage.setItem('cowai_pending_project_session', proj.sessionId);
         window.location.href = '/';
         return;
       }
 
+      const targetSid = proj.sessionId || (proj.chatSessionId ? String(proj.chatSessionId) : null);
       if (window.CowAiHistoryStore) {
-        let sess = window.CowAiHistoryStore.getSessionById(proj.sessionId);
+        let sess = targetSid ? window.CowAiHistoryStore.getSessionById(targetSid) : null;
         if (!sess) {
-          const all = window.CowAiHistoryStore.getSessions();
-          sess = {
-            id: proj.sessionId,
-            kind: 'project',
-            title: 'Dự án: ' + proj.folderName,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-            workspace: proj,
-            messages: []
-          };
-          all.unshift(sess);
-          try {
-            const uid = (document.body && document.body.dataset && document.body.dataset.userId) || 'guest';
-            const key = uid && uid !== 'guest' ? 'cowai_chat_sessions_u' + uid : 'cowai_chat_sessions';
-            localStorage.setItem(key, JSON.stringify(all));
-          } catch { }
+          sess = await window.CowAiHistoryStore.createSession('Dự án: ' + proj.folderName, proj.rootPath);
+          if (sess) {
+            sess.kind = 'project';
+            sess.workspace = proj;
+            try {
+              await fetch('/api/agent/workspace/bind', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sessionId: String(sess.id), path: proj.rootPath })
+              });
+            } catch (e) { }
+            proj.sessionId = String(sess.id);
+          }
         } else {
-          window.CowAiHistoryStore.setSessionWorkspace(proj.sessionId, proj);
+          sess.kind = 'project';
+          sess.workspace = proj;
+          await window.CowAiHistoryStore.setSessionWorkspace(sess.id, proj);
         }
-        loadSessionIntoChat(proj.sessionId);
+
+        const activeId = sess ? sess.id : targetSid;
+        window.CowAiHistoryStore.setActiveSessionId(activeId);
+        await loadSessionIntoChat(activeId);
+        renderBanner(proj, activeId);
+        if (typeof window.renderSessionList === 'function') {
+          window.renderSessionList();
+        }
       }
-      renderBanner(proj, proj.sessionId);
     }
 
     async function unbindProjectSession(targetSessionId) {
       const sid = targetSessionId || (window.CowAiHistoryStore ? window.CowAiHistoryStore.getActiveSessionId() : null);
-      if (!sid) return;
-      try {
-        await fetch('/api/agent/workspace/unbind', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId: sid })
-        });
-      } catch { }
-      try {
-        if (localStorage.getItem('cowai_last_active_project_id') === sid) {
-          localStorage.removeItem('cowai_last_active_project_id');
+
+      // 1. Phản hồi giao diện tức thì: Ẩn thanh Workspace Banner và reset placeholder ô nhập
+      renderBanner(null, null);
+      const banner = document.getElementById('activeWorkspaceBanner');
+      if (banner) banner.classList.add('hidden');
+
+      const promptInput = document.getElementById('promptInput') || document.getElementById('userPromptInput');
+      if (promptInput) {
+        promptInput.placeholder = 'Hỏi bất kỳ điều gì hoặc gõ / để chọn kỹ năng (/folder, /imags, /code)...';
+      }
+
+      // 2. Xử lý phiên trong HistoryStore: Xóa phiên rỗng (0 tin nhắn), giữ lại nếu đã có hội thoại
+      let isEmptyProjectSession = false;
+      if (window.CowAiHistoryStore && sid) {
+        let sess = window.CowAiHistoryStore.getSessionById(sid);
+        if (sess && (!sess.messages || sess.messages.length === 0) && !isNaN(Number(sid))) {
+          sess = await window.CowAiHistoryStore.loadSessionDetails(sid) || sess;
         }
-      } catch { }
+        isEmptyProjectSession = !sess || !sess.messages || sess.messages.length === 0;
+
+        if (isEmptyProjectSession) {
+          await window.CowAiHistoryStore.deleteSession(sid);
+        } else {
+          await window.CowAiHistoryStore.setSessionWorkspace(sid, null);
+          if (sess) {
+            sess.workspace = null;
+            sess.kind = 'chat';
+          }
+        }
+      }
+
+      // 3. Gửi yêu cầu gỡ bỏ thư mục lên máy chủ (đồng bộ dọn WorkspaceSessions & WorkspacePath)
+      if (sid && isUserAuthenticated()) {
+        try {
+          await fetch('/api/agent/workspace/unbind', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sessionId: String(sid) })
+          });
+        } catch { }
+      }
+
+      // 4. Reset màn hình về khung chat mới sạch sẽ & đồng bộ lại sidebar
       if (window.CowAiHistoryStore) {
-        window.CowAiHistoryStore.deleteSession(sid);
+        const currentActive = window.CowAiHistoryStore.getActiveSessionId();
+        if (!currentActive || String(currentActive) === String(sid)) {
+          window.CowAiHistoryStore.setActiveSessionId(null);
+          resetChatUI();
+        }
       }
-      const activeSid = window.CowAiHistoryStore ? window.CowAiHistoryStore.getActiveSessionId() : null;
-      if (sid === activeSid || !activeSid) {
-        resetChatUI();
-        renderSessionList();
+      await refreshProjectsList();
+      if (typeof window.renderSessionList === 'function') {
+        window.renderSessionList();
       }
-      refreshProjectsList();
     }
 
     function refreshBanner(sessionId) {
@@ -3356,34 +3454,29 @@
         });
       }
 
-      const pendingSid = localStorage.getItem('cowai_pending_project_session');
-      let targetProjSid = null;
-      if (pendingSid && window.CowAiHistoryStore) {
-        localStorage.removeItem('cowai_pending_project_session');
-        targetProjSid = pendingSid;
-      } else if (window.CowAiHistoryStore) {
-        const curActive = window.CowAiHistoryStore.getActiveSessionId();
-        const cur = curActive ? window.CowAiHistoryStore.getSessionById(curActive) : null;
-        if (cur && cur.kind === 'project') {
-          targetProjSid = cur.id;
-        } else {
-          const lastProjId = localStorage.getItem('cowai_last_active_project_id');
-          if (lastProjId && window.CowAiHistoryStore.getSessionById(lastProjId)) {
-            targetProjSid = lastProjId;
+      document.addEventListener('click', function (e) {
+        const emptyBtn = e.target.closest('#sidebarEmptyAddProjectBtn');
+        if (emptyBtn) {
+          e.preventDefault();
+          if (typeof window.CowAiTriggerDirectFolderPicker === 'function') {
+            window.CowAiTriggerDirectFolderPicker();
+          } else if (typeof window.CowAiOpenFolderModal === 'function') {
+            window.CowAiOpenFolderModal();
           }
         }
+      });
+
+      if (!isUserAuthenticated()) {
+        renderBanner(null, null);
+        return;
       }
 
       if (window.location.search.includes('openFolder=1') && typeof window.CowAiOpenFolderModal === 'function') {
         setTimeout(() => window.CowAiOpenFolderModal(), 150);
       }
 
-      if (targetProjSid) {
-        openProject(targetProjSid);
-      } else {
-        refreshBanner();
-        refreshProjectsList();
-      }
+      refreshBanner();
+      refreshProjectsList();
     }
 
     function filterProjects(query) {
@@ -3437,21 +3530,25 @@
       } catch { }
     }
 
-    function openProject(sessionId) {
-      if (!sessionId) return;
+    async function openProject(sessionId) {
+      if (!sessionId || !isUserAuthenticated()) return;
       if (window.CowAiHistoryStore) {
         window.CowAiHistoryStore.setActiveSessionId(sessionId);
-        try {
-          localStorage.setItem('cowai_last_active_project_id', sessionId);
-        } catch { }
-        const ws = window.CowAiHistoryStore.getSessionWorkspace(sessionId);
+        let ws = window.CowAiHistoryStore.getSessionWorkspace(sessionId);
+        if (!ws) {
+          const sess = window.CowAiHistoryStore.getSessionById(sessionId);
+          if (sess && sess.workspace) ws = sess.workspace;
+        }
         if (ws) {
           renderBanner(ws, sessionId);
         }
       }
-      loadSessionIntoChat(sessionId);
+      await loadSessionIntoChat(sessionId);
       refreshBanner(sessionId);
-      refreshProjectsList();
+      await refreshProjectsList();
+      if (typeof window.renderSessionList === 'function') {
+        window.renderSessionList();
+      }
     }
 
     return { init, refreshBanner, syncFromServer, syncToLocalDirectoryHandle, refreshProjectsList, filterProjects, openProject };
@@ -3488,9 +3585,12 @@
     }
   }
 
-  function loadSessionIntoChat(sessionId) {
-    if (!window.CowAiHistoryStore) return;
-    const session = window.CowAiHistoryStore.getSessionById(sessionId);
+  async function loadSessionIntoChat(sessionId) {
+    if (!window.CowAiHistoryStore || !sessionId) return;
+    let session = window.CowAiHistoryStore.getSessionById(sessionId);
+    if (!session || !session.messages || session.messages.length === 0) {
+      session = await window.CowAiHistoryStore.loadSessionDetails(sessionId) || session;
+    }
     if (!session) return;
 
     window.CowAiHistoryStore.setActiveSessionId(sessionId);
@@ -3525,7 +3625,7 @@
         suggestionsGroup.classList.add('hidden');
       }
 
-      session.messages.forEach(function (msg) {
+      session.messages.forEach(function (msg, idx) {
         if (msg.role === 'user') {
           const userMsgRow = document.createElement('div');
           userMsgRow.className = 'message user chat-message chat-message--user';
@@ -3535,13 +3635,42 @@
           userMsgRow.appendChild(userBubble);
           attachUserEditButton(userMsgRow, msg.content);
           chatHistory.appendChild(userMsgRow);
+
+          // Phục hồi tự động ảnh nếu là lệnh tạo ảnh (/imags, /image, /localimg) nhưng chưa có tin nhắn trợ lý kế tiếp (do phiên cũ chưa lưu)
+          const nextMsg = session.messages[idx + 1];
+          const isImgIntent = /^\/(?:imags|localimg|localimage|image)(?:\s|:|$)/i.test((msg.content || '').trim());
+          if (isImgIntent && (!nextMsg || nextMsg.role === 'user')) {
+            const cleanPrompt = (msg.content || '').trim().replace(/^\/(?:imags|localimg|localimage|image)(?:\s+|:|$)/i, '').trim() || 'beautiful artwork';
+            const seed = Math.abs(cleanPrompt.split('').reduce((acc, char) => (acc << 5) - acc + char.charCodeAt(0), 0)) % 100000;
+            const fallbackImgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=1024&height=1024&nologo=true&seed=${seed}`;
+
+            const aiMsgRow = document.createElement('div');
+            aiMsgRow.className = 'message ai chat-message chat-message--ai';
+            const aiBubble = document.createElement('div');
+            aiBubble.className = 'message-bubble chat-bubble chat-bubble-ai';
+            renderImageInAiBubble(aiBubble, fallbackImgUrl, cleanPrompt);
+            aiMsgRow.appendChild(aiBubble);
+            chatHistory.appendChild(aiMsgRow);
+
+            if (window.CowAiHistoryStore) {
+              const imgMd = `![image](${fallbackImgUrl})\n\n`;
+              window.CowAiHistoryStore.addMessage('assistant', imgMd, 'pollinations');
+            }
+          }
         } else {
           const aiMsgRow = document.createElement('div');
           aiMsgRow.className = 'message ai chat-message chat-message--ai';
           const aiBubble = document.createElement('div');
           aiBubble.className = 'message-bubble chat-bubble chat-bubble-ai';
-          renderMarkdown(aiBubble, msg.content, false);
-          attachSpeakButton(aiBubble);
+
+          const trimmedContent = (msg.content || '').trim();
+          const imgMatch = trimmedContent.match(/^!\[(.*?)\]\((https?:\/\/[^\s\)]+|\/api\/[^\s\)]+|\/uploads\/[^\s\)]+)\)$/i);
+          if (imgMatch) {
+            renderImageInAiBubble(aiBubble, imgMatch[2], imgMatch[1]);
+          } else {
+            renderMarkdown(aiBubble, msg.content, false);
+            attachSpeakButton(aiBubble);
+          }
           aiMsgRow.appendChild(aiBubble);
           chatHistory.appendChild(aiMsgRow);
         }
@@ -3562,7 +3691,14 @@
     const container = document.getElementById('sessionListContainer');
     if (!container || !window.CowAiHistoryStore) return;
 
-    const sessions = window.CowAiHistoryStore.getChatSessions();
+    const rawSessions = window.CowAiHistoryStore.getChatSessions() || [];
+    const seenSessionIds = new Set();
+    const sessions = rawSessions.filter(function (s) {
+      const key = String(s && s.id);
+      if (!key || seenSessionIds.has(key)) return false;
+      seenSessionIds.add(key);
+      return true;
+    });
     const activeId = window.CowAiHistoryStore.getActiveSessionId();
 
     if (!sessions || sessions.length === 0) {
@@ -3586,9 +3722,12 @@
       delBtn.title = 'Xóa đoạn chat này';
       delBtn.setAttribute('aria-label', 'Xóa đoạn chat');
       delBtn.innerHTML = '✕';
-      delBtn.addEventListener('click', function (e) {
+      delBtn.addEventListener('click', async function (e) {
         e.stopPropagation();
-        window.CowAiHistoryStore.deleteSession(sess.id);
+        item.remove();
+        if (window.CowAiHistoryStore) {
+          await window.CowAiHistoryStore.deleteSession(sess.id);
+        }
         if (sess.id === activeId) {
           resetChatUI();
         }
@@ -3772,17 +3911,17 @@
     }
 
     if (btnNewChat) {
-      btnNewChat.addEventListener('click', function () {
+      btnNewChat.addEventListener('click', async function () {
+        if (!isUserAuthenticated()) {
+          window.location.href = '/Account/Login';
+          return;
+        }
         if (window.location.pathname !== '/' && window.location.pathname.toLowerCase() !== '/home/index') {
-          if (window.CowAiHistoryStore) window.CowAiHistoryStore.createSession();
           window.location.href = '/';
           return;
         }
         if (window.CowAiHistoryStore) {
-          window.CowAiHistoryStore.createSession();
-          try {
-            localStorage.removeItem('cowai_last_active_project_id');
-          } catch { }
+          await window.CowAiHistoryStore.createSession();
         }
         resetChatUI();
         renderSessionList();
@@ -3802,10 +3941,11 @@
     }
 
     if (btnClearAll) {
-      btnClearAll.addEventListener('click', function () {
-        if (confirm('Bạn có chắc chắn muốn xóa toàn bộ lịch sử trò chuyện trên máy này?')) {
+      btnClearAll.addEventListener('click', async function () {
+        if (!isUserAuthenticated()) return;
+        if (confirm('Bạn có chắc chắn muốn xóa toàn bộ lịch sử trò chuyện trong CSDL PostgreSQL?')) {
           if (window.CowAiHistoryStore) {
-            window.CowAiHistoryStore.clearAllSessions();
+            await window.CowAiHistoryStore.clearAllSessions();
           }
           resetChatUI();
           renderSessionList();
@@ -3827,27 +3967,11 @@
     const promptInput = document.getElementById('promptInput');
     if (!btn || !popover || !listEl) return;
 
-    const STORAGE_KEY = 'cowai_prompt_library';
-    const DEFAULTS = [
+    let promptTemplates = [
       { id: 'tpl-review', title: 'Review code & tìm lỗi bảo mật', text: 'Hãy review đoạn code sau theo 3 mục: (1) Lỗi logic/biên, (2) Rủi ro bảo mật OWASP, (3) Đề xuất rút gọn code tối giản nhất:\n\n' },
       { id: 'tpl-summary', title: 'Tóm tắt tài liệu 5 ý chính', text: 'Tóm tắt tài liệu dưới đây thành tối đa 5 gạch đầu dòng súc tích, kèm 3 hành động cần làm ngay:\n\n' },
       { id: 'tpl-test', title: 'Viết Unit Test phủ biên & lỗi', text: 'Viết bộ unit test gọn nhẹ (trường hợp bình thường, giá trị biên và trường hợp lỗi) cho hàm sau:\n\n' }
     ];
-
-    function loadTemplates() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return DEFAULTS.slice();
-        const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULTS.slice();
-      } catch {
-        return DEFAULTS.slice();
-      }
-    }
-
-    function saveTemplates(items) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch {}
-    }
 
     function setOpen(open) {
       popover.classList.toggle('hidden', !open);
@@ -3856,9 +3980,8 @@
     }
 
     function renderList() {
-      const items = loadTemplates();
       listEl.innerHTML = '';
-      items.forEach(function (item) {
+      promptTemplates.forEach(function (item) {
         const row = document.createElement('div');
         row.className = 'prompt-library-item';
 
@@ -3883,7 +4006,7 @@
         del.textContent = '✕';
         del.addEventListener('click', function (e) {
           e.stopPropagation();
-          saveTemplates(loadTemplates().filter(t => t.id !== item.id));
+          promptTemplates = promptTemplates.filter(t => t.id !== item.id);
           renderList();
         });
 
@@ -3907,9 +4030,7 @@
           return;
         }
         const title = text.split('\n')[0].slice(0, 42);
-        const items = loadTemplates();
-        items.unshift({ id: 'tpl-' + Date.now(), title, text });
-        saveTemplates(items.slice(0, 20));
+        promptTemplates.unshift({ id: 'tpl-' + Date.now(), title, text });
         renderList();
       });
     }
@@ -3928,13 +4049,18 @@
     });
   }
 
-  function initializeAllComponents() {
+  async function initializeAllComponents() {
     initPromptBar();
     initPromptLibrary();
     initModelSelector();
     initImageGen();
     initDocSummary();
     initCodeGen();
+
+    if (window.CowAiHistoryStore && typeof window.CowAiHistoryStore.initFromServer === 'function') {
+      await window.CowAiHistoryStore.initFromServer();
+    }
+
     initHistoryDrawer();
     if (window.CowAiVoiceInput && typeof window.CowAiVoiceInput.init === 'function') {
       window.CowAiVoiceInput.init();
@@ -3944,6 +4070,15 @@
     }
     if (window.CowAiWorkspace && typeof window.CowAiWorkspace.init === 'function') {
       window.CowAiWorkspace.init();
+    }
+
+    if (window.CowAiHistoryStore) {
+      const activeId = window.CowAiHistoryStore.getActiveSessionId();
+      if (activeId) {
+        await loadSessionIntoChat(activeId);
+      } else {
+        resetChatUI();
+      }
     }
   }
 

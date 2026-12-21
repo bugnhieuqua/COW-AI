@@ -7,17 +7,20 @@ public class DocumentController : Controller
 {
     private readonly OpenRouterService _openRouter;
     private readonly OllamaService _ollama;
+    private readonly PollinationsService _pollinations;
     private readonly PromptService _promptService;
     private readonly ILogger<DocumentController>? _logger;
 
     public DocumentController(
         OpenRouterService openRouter,
         OllamaService ollama,
+        PollinationsService pollinations,
         PromptService promptService,
         ILogger<DocumentController>? logger = null)
     {
         _openRouter = openRouter;
         _ollama = ollama;
+        _pollinations = pollinations;
         _promptService = promptService;
         _logger = logger;
     }
@@ -112,10 +115,19 @@ public class DocumentController : Controller
         bool doneSent = false;
         try
         {
-            // Ưu tiên trực tiếp model AI đã train cục bộ (cow-ai:latest, qwen2.5-coder:7b, qwen2.5:7b) khi người dùng chọn hoặc mặc định
-            var stream = (OllamaService.IsOllamaModel(model) || !_openRouter.HasValidApiKey())
-                ? await _ollama.StreamChatAsync(prompt, model, cancellationToken: cancellationToken)
-                : await _openRouter.StreamChatAsync(prompt, model, cancellationToken: cancellationToken);
+            Stream stream;
+            try
+            {
+                // Ưu tiên trực tiếp model AI đã train cục bộ (cow-ai:latest, qwen2.5-coder:7b, qwen2.5:7b) khi người dùng chọn hoặc mặc định
+                stream = (OllamaService.IsOllamaModel(model) || !_openRouter.HasValidApiKey())
+                    ? await _ollama.StreamChatAsync(prompt, model, cancellationToken: cancellationToken)
+                    : await _openRouter.StreamChatAsync(prompt, model, cancellationToken: cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Ollama/OpenRouter không phản hồi cho Document. Chuyển sang Pollinations AI Fallback.");
+                stream = await _pollinations.StreamChatAsync(prompt, "openai", cancellationToken: cancellationToken);
+            }
 
             using var reader = new StreamReader(stream);
             string? line;

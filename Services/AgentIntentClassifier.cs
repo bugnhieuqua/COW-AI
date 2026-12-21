@@ -17,7 +17,8 @@ public sealed record AgentIntentAnalysis(
     bool IsMutating,
     bool IsDestructive,
     string PreferredOllamaModel,
-    string GuidanceNote
+    string GuidanceNote,
+    bool IsPureListingQuery = false
 );
 
 /// <summary>
@@ -25,6 +26,13 @@ public sealed record AgentIntentAnalysis(
 /// </summary>
 public sealed class AgentIntentClassifier
 {
+    private static readonly Regex PureListingRegex = new(
+        @"(trong\s+thư\s*mục(\s+này)?\s+có\s+(những\s+)?gì|thư\s*mục(\s+này)?\s+có\s+(những\s+)?(gì|mấy\s*(file|tệp)|bao\s*nhiêu\s*(file|tệp))|liệt\s*kê\s*(tất\s*cả\s*)?(các\s*)?(file|tệp|thư\s*mục)|danh\s*sách\s*(các\s*)?(file|tệp)|có\s*(những\s*)?(file|tệp)\s*nào|xem\s*(các\s*)?(file|tệp)|cây\s*thư\s*mục|what\s+(files|is)\s+(are\s+)?in\s+(this\s+)?(folder|directory|workspace)|list\s+(all\s+)?files|show\s+(all\s+)?files)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex DeepAnalysisModifierRegex = new(
+        @"(giải\s*thích|phân\s*tích\s*(chi\s*tiết|nội\s*dung|logic|code|kiến\s*trúc)|tóm\s*tắt|đọc\s*(nội\s*dung|file|tệp)|review|audit|kiểm\s*tra\s*lỗi|so\s*sánh|chạy\s*thử|biên\s*dịch|explain|summarize|read\s+content|analyze\s+code|\/init)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex DuplicateDeleteRegex = new(
         @"(trùng\s*lặp|trùng\s*tên|file\s*trùng|nhân\s*bản|duplicate|dedupe|clone|dọn\s*dẹp|xóa\s*bớt|xoá\s*bớt|remove\s*duplicate|clean\s*up|redundant)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -113,11 +121,16 @@ public sealed class AgentIntentClassifier
                 GuidanceNote: "Sử dụng `rag_search` (Hybrid BM25 + ngữ nghĩa), `fs_grep` và `fs_read` để trích dẫn chính xác đường dẫn tệp, tên ký hiệu và số dòng.");
         }
 
+        bool isPureListing = text.Length <= 140
+            && PureListingRegex.IsMatch(text)
+            && !DeepAnalysisModifierRegex.IsMatch(text);
+
         return new AgentIntentAnalysis(
             Intent: WorkspaceAgentIntent.ExploreRead,
             IsMutating: false,
             IsDestructive: false,
             PreferredOllamaModel: "qwen2.5:7b",
-            GuidanceNote: "Khám phá tổng quan cấu trúc dự án bằng `fs_list`, `fs_glob`, `rag_search`, `fs_read` để trả lời dựa trên tệp thực tế trong thư mục.");
+            GuidanceNote: "Khám phá tổng quan cấu trúc dự án chỉ dựa trên danh sách tệp thực tế hiện có trên đĩa. Tuyệt đối không tự bịa thêm tên tệp không tồn tại và không gợi ý người dùng tự gọi các tên hàm nội bộ như fs_list hay fs_read.",
+            IsPureListingQuery: isPureListing);
     }
 }

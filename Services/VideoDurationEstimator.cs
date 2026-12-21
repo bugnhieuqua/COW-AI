@@ -52,10 +52,13 @@ public sealed class VideoDurationEstimator
         // Gom các dòng trống liên tiếp > 2 thành 2 dòng
         text = Regex.Replace(text, @"\n{3,}", "\n\n").Trim();
 
+        // Nâng cấp cấu trúc Markdown nhận diện các đề mục
+        text = DocumentTextExtractor.EnhanceMarkdownStructure(text, null, fileName);
+
         if (!HeadingRegex.IsMatch(text) && !string.IsNullOrWhiteSpace(fileName))
         {
             var cleanTitle = Path.GetFileNameWithoutExtension(fileName).Replace('_', ' ').Replace('-', ' ').Trim();
-            if (!string.IsNullOrWhiteSpace(cleanTitle))
+            if (!string.IsNullOrWhiteSpace(cleanTitle) && !DocumentTextExtractor.IsGenericDocumentTitle(cleanTitle))
             {
                 text = $"# {cleanTitle}\n\n{text}";
             }

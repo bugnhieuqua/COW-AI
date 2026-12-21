@@ -21,33 +21,27 @@ public class IntentDispatcherService
 
     /// <summary>
     /// Tự động lựa chọn mô hình AI tối ưu dựa trên nội dung prompt của người dùng.
+    /// Ưu tiên cao nhất: Local AI (COW.AI Qwen 2.5 Coder 7B, DeepSeek R1 Local trên localhost:11434).
     /// </summary>
     public string ResolveAutoModel(string prompt)
     {
         if (string.IsNullOrWhiteSpace(prompt))
         {
-            return "gemini";
+            return "cow-ai-local";
         }
 
         var p = prompt.ToLowerInvariant();
 
-        // Từ khóa lập trình (dùng word boundary cho các từ tiếng Anh ngắn chống nhận diện nhầm; hỗ trợ c# và c++)
+        // Từ khóa suy luận sâu / toán / logic phức tạp
         if (Regex.IsMatch(p,
-            @"(?:\b(code|function|hàm|lập trình|thuật toán|algorithm|class|python|javascript|typescript|html|css|sql|bug|debug|compile|exception|api|database|git|regex|csharp)\b|\bc#(?!\w)|\bc\+\+(?!\w))",
+            @"(?:\b(suy luận|chứng minh|toán|math|reasoning|deep\s*think|logic)\b)",
             RegexOptions.IgnoreCase))
         {
-            return "deepseek";
+            return "deepseek-local";
         }
 
-        // Từ khóa tóm tắt / phân tích / dịch thuật
-        if (Regex.IsMatch(p,
-            @"\b(tóm tắt|summarize|summary|rút gọn|báo cáo|dịch|translate|viết lại|paraphrase)\b",
-            RegexOptions.IgnoreCase))
-        {
-            return "llama3";
-        }
-
-        return "gemini";
+        // Mặc định mọi tác vụ chat và lập trình ưu tiên cao nhất cho Local AI
+        return "cow-ai-local";
     }
 
     /// <summary>

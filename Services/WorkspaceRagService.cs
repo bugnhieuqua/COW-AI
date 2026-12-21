@@ -17,6 +17,12 @@ public sealed record TrashManifestEntry
     public bool Restored { get; set; }
 }
 
+public sealed record WorkspaceDiskFile(
+    string RelativePath,
+    long SizeBytes,
+    DateTime LastWriteUtc
+);
+
 /// <summary>
 /// Quản lý Workspace Jail, RAG Hybrid (MiniSearch + Trigram), phát hiện trùng lặp (SHA-256 + jscpd)
 /// và Thùng rác an toàn (.cowai_trash) cho phép khôi phục.
@@ -364,6 +370,158 @@ public sealed class WorkspaceRagService
             throw new InvalidOperationException($"RAG worker thất bại (code {proc.ExitCode}): {stderr}");
         }
         return stdout.Trim();
+    }
+
+    public List<WorkspaceDiskFile> ListRealWorkspaceFiles(string workspaceRoot, int maxFiles = 200)
+    {
+        var absRoot = Path.GetFullPath(workspaceRoot);
+        if (!Directory.Exists(absRoot)) return [];
+
+        var files = new List<WorkspaceDiskFile>();
+        try
+        {
+            foreach (var filePath in Directory.EnumerateFiles(absRoot, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(absRoot, filePath).Replace('\\', '/');
+                var parts = rel.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Any(p => ZipIgnoredSegments.Contains(p, StringComparer.OrdinalIgnoreCase)))
+                    continue;
+
+                try
+                {
+                    var fi = new FileInfo(filePath);
+                    files.Add(new WorkspaceDiskFile(rel, fi.Length, fi.LastWriteTimeUtc));
+                }
+                catch
+                {
+                    files.Add(new WorkspaceDiskFile(rel, 0, DateTime.MinValue));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể duyệt đầy đủ danh sách tệp tại {Root}", absRoot);
+        }
+
+        return files
+            .OrderBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase)
+            .Take(maxFiles)
+            .ToList();
+    }
+
+    public List<string> ListRealSubdirectories(string workspaceRoot, int maxDirs = 50)
+    {
+        var absRoot = Path.GetFullPath(workspaceRoot);
+        if (!Directory.Exists(absRoot)) return [];
+
+        try
+        {
+            return Directory.EnumerateDirectories(absRoot, "*", SearchOption.TopDirectoryOnly)
+                .Select(d => Path.GetFileName(d))
+                .Where(name => !string.IsNullOrWhiteSpace(name) && !ZipIgnoredSegments.Contains(name, StringComparer.OrdinalIgnoreCase))
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .Take(maxDirs)
+                .ToList();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    public int CountRealWorkspaceFiles(string workspaceRoot)
+    {
+        var absRoot = Path.GetFullPath(workspaceRoot);
+        if (!Directory.Exists(absRoot)) return 0;
+
+        int count = 0;
+        try
+        {
+            foreach (var filePath in Directory.EnumerateFiles(absRoot, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(absRoot, filePath).Replace('\\', '/');
+                var parts = rel.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Any(p => ZipIgnoredSegments.Contains(p, StringComparer.OrdinalIgnoreCase)))
+                    continue;
+                count++;
+            }
+        }
+        catch
+        {
+            return count;
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// Tạo dấu vân tay SHA-256 ngắn đại diện cho trạng thái tệp thực tế hiện tại trên đĩa,
+    /// dùng để phát hiện thay đổi ngoài COW.AI và tránh nạp lịch sử Agent cũ bị lỗi thời.
+    /// </summary>
+    public string ComputeWorkspaceDiskFingerprint(string workspaceRoot)
+    {
+        var files = ListRealWorkspaceFiles(workspaceRoot, maxFiles: 500);
+        var sb = new StringBuilder();
+        foreach (var f in files)
+        {
+            sb.Append(f.RelativePath.ToLowerInvariant())
+              .Append('|')
+              .Append(f.SizeBytes)
+              .Append('\n');
+        }
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())))[..24];
+    }
+
+    public string BuildMarkdownDirectoryListing(string workspaceRoot, string folderName)
+    {
+        var absRoot = Path.GetFullPath(workspaceRoot);
+        var files = ListRealWorkspaceFiles(absRoot, maxFiles: 200);
+        var totalFiles = CountRealWorkspaceFiles(absRoot);
+        var subDirs = ListRealSubdirectories(absRoot);
+
+        var sb = new StringBuilder();
+        if (totalFiles == 0 && subDirs.Count == 0)
+        {
+            sb.AppendLine($"Thư mục **`{folderName}`** (`{absRoot}`) hiện đang **trống** (0 tệp, 0 thư mục con).");
+            return sb.ToString().TrimEnd();
+        }
+
+        sb.AppendLine($"Kết quả kiểm tra trực tiếp trên ổ đĩa tại thư mục **`{folderName}`** (`{absRoot}`) hiện có **{totalFiles} tệp**{(subDirs.Count > 0 ? $" và **{subDirs.Count} thư mục con**" : "")}:");
+        sb.AppendLine();
+
+        if (subDirs.Count > 0)
+        {
+            sb.AppendLine("**Thư mục con:**");
+            foreach (var dir in subDirs)
+            {
+                sb.AppendLine($"- `{dir}/`");
+            }
+            sb.AppendLine();
+        }
+
+        if (files.Count > 0)
+        {
+            sb.AppendLine("**Danh sách tệp thực tế:**");
+            for (int i = 0; i < files.Count; i++)
+            {
+                var f = files[i];
+                sb.AppendLine($"{i + 1}. `{f.RelativePath}` ({FormatBytes(f.SizeBytes)})");
+            }
+            if (totalFiles > files.Count)
+            {
+                sb.AppendLine($"- *(và còn {totalFiles - files.Count} tệp khác trong thư mục)*");
+            }
+        }
+
+        sb.AppendLine();
+        sb.Append("Bạn muốn tôi đọc, phân tích, chỉnh sửa hay tạo thêm tệp nào trong thư mục này?");
+        return sb.ToString();
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:0.0} KB";
+        return $"{bytes / (1024.0 * 1024.0):0.00} MB";
     }
 
     public static string SanitizeSegment(string value)

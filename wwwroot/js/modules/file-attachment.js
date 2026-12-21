@@ -33,27 +33,24 @@
       .replace(/'/g, '&#039;');
   }
 
-  function onFolderSelectedSuccess(workspace, sessionId) {
+  async function onFolderSelectedSuccess(workspace, sessionId) {
     if (!workspace) return;
     const sid = sessionId || workspace.sessionId;
     const folderName = workspace.folderName || 'Dự án';
 
     if (global.CowAiHistoryStore) {
-      global.CowAiHistoryStore.createProjectSession(sid, 'Dự án: ' + folderName, workspace);
+      await global.CowAiHistoryStore.createProjectSession(sid, 'Dự án: ' + folderName, workspace);
       global.CowAiHistoryStore.setActiveSessionId(sid);
-      global.CowAiHistoryStore.setSessionWorkspace(sid, workspace);
+      await global.CowAiHistoryStore.setSessionWorkspace(sid, workspace);
     }
-    try {
-      localStorage.setItem('cowai_last_active_project_id', sid);
-    } catch {}
     if (global.CowAiWorkspace) {
-      if (typeof global.CowAiWorkspace.refreshProjectsList === 'function') {
-        global.CowAiWorkspace.refreshProjectsList();
-      }
       if (typeof global.CowAiWorkspace.openProject === 'function') {
-        global.CowAiWorkspace.openProject(sid);
+        await global.CowAiWorkspace.openProject(sid);
       } else if (typeof global.CowAiWorkspace.refreshBanner === 'function') {
         global.CowAiWorkspace.refreshBanner(sid);
+      }
+      if (typeof global.CowAiWorkspace.refreshProjectsList === 'function') {
+        await global.CowAiWorkspace.refreshProjectsList();
       }
     }
     const popover = document.getElementById('folderAgentPopover');
@@ -133,10 +130,17 @@
     }
 
     function isUserAuthenticated() {
-      return true;
+      return typeof document !== 'undefined' &&
+        document.body &&
+        document.body.dataset &&
+        document.body.dataset.isAuthenticated === 'true';
     }
 
     function requireLoginForProject() {
+      if (!isUserAuthenticated()) {
+        window.location.href = '/Account/Login';
+        return false;
+      }
       return true;
     }
 
@@ -146,69 +150,56 @@
       if (isPickingFolder) return;
       isPickingFolder = true;
 
-      const targetSid = targetSessionId || pendingRebindSessionId || (global.CowAiHistoryStore ? global.CowAiHistoryStore.newProjectSessionId() : ('proj_' + Date.now()));
+      if (!requireLoginForProject()) {
+        isPickingFolder = false;
+        return;
+      }
+
+      let targetSid = targetSessionId || pendingRebindSessionId;
+      if (!targetSid && global.CowAiHistoryStore) {
+        const activeSess = global.CowAiHistoryStore.getActiveSession();
+        if (activeSess && activeSess.kind === 'project') {
+          targetSid = String(activeSess.id);
+        }
+      }
+
+      if (btnPickNativeOs) btnPickNativeOs.disabled = true;
+      setStatus('Đang mở hộp thoại Windows Explorer...', false);
 
       try {
-        // 1. Mở ngay lập tức bằng showDirectoryPicker của trình duyệt (mở trực tiếp Windows Explorer chuẩn 100% trong gesture)
-        if (typeof window.showDirectoryPicker === 'function') {
-          try {
-            const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-            if (dirHandle) {
-              setStatus(`Đang nạp "${dirHandle.name}"...`, false);
-              const collected = [];
-              await collectFilesFromDirectoryHandle(dirHandle, dirHandle.name, collected);
-              await processBrowserFolder(collected, previewArea, targetSid, dirHandle);
-              pendingRebindSessionId = null;
-              setOpen(false);
-              return;
-            }
-          } catch (err) {
-            if (err && err.name === 'AbortError') {
-              setStatus('', false);
-              return;
-            }
-            console.warn('showDirectoryPicker thất bại hoặc bị hủy:', err);
-            return;
-          }
+        const res = await fetch('/api/agent/workspace/pick-native-folder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: targetSid ? String(targetSid) : '',
+            initialPath: pathInput ? pathInput.value.trim() : ''
+          })
+        });
+
+        const data = await res.json();
+        if (data && data.cancelled) {
+          setStatus('', false);
+          return;
         }
 
-        // 2. Chỉ fallback qua backend hoặc input khi trình duyệt KHÔNG hỗ trợ showDirectoryPicker
-        if (typeof window.showDirectoryPicker !== 'function') {
-          if (btnPickNativeOs) btnPickNativeOs.disabled = true;
-          setStatus('Đang mở Explorer...', false);
-          try {
-            const res = await fetch('/api/agent/workspace/pick-native-folder', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                sessionId: targetSid,
-                initialPath: pathInput ? pathInput.value.trim() : ''
-              })
-            });
-            const data = await res.json();
-            if (data && data.cancelled) {
-              setStatus('', false);
-              return;
-            }
-            if (res.ok && data && data.success && data.workspace) {
-              onFolderSelectedSuccess(data.workspace, targetSid);
-              return;
-            }
-            if (data && data.error) {
-              setStatus(data.error, true);
-            }
-          } catch (err) {
-            console.warn('Backend pick-native-folder không phản hồi, thử input thư mục:', err);
-          } finally {
-            if (btnPickNativeOs) btnPickNativeOs.disabled = false;
-          }
-
-          // Fallback cuối qua input file directory
-          if (folderInput) {
-            folderInput.click();
-          }
+        if (res.ok && data && data.success && data.workspace) {
+          const finalSid = String(data.sessionId || data.chatSessionId || data.workspace.sessionId);
+          await onFolderSelectedSuccess(data.workspace, finalSid);
+          pendingRebindSessionId = null;
+          setOpen(false);
+          return;
         }
+
+        if (data && data.error) {
+          setStatus(data.error, true);
+          alert(data.error);
+        }
+      } catch (err) {
+        console.warn('Lỗi gọi /api/agent/workspace/pick-native-folder:', err);
+        setOpen(true);
+        setStatus('Không thể mở hộp thoại Windows. Bạn có thể dán đường dẫn thư mục bên dưới.', true);
       } finally {
+        if (btnPickNativeOs) btnPickNativeOs.disabled = false;
         setTimeout(function () {
           isPickingFolder = false;
         }, 400);
@@ -234,7 +225,7 @@
       triggerDirectFolderPicker();
     };
 
-    // Bấm nút Thư mục trên thanh prompt -> MỞ EXPLORER TRỰC TIẾP
+    // Bấm nút Thư mục trên thanh prompt -> Mở trực tiếp Windows Explorer native chọn thư mục
     if (folderBtn) {
       folderBtn.addEventListener('click', function (e) {
         e.preventDefault();
@@ -399,18 +390,27 @@
         return;
       }
 
-      // Dự án là phiên RIÊNG, hoặc cập nhật lại phiên đang yêu cầu gắn lại đường dẫn thật
-      const sess = { id: pendingRebindSessionId || (global.CowAiHistoryStore ? global.CowAiHistoryStore.newProjectSessionId() : ('proj_' + Date.now())) };
+      if (!requireLoginForProject()) {
+        return;
+      }
+
+      let targetSid = pendingRebindSessionId;
+      if (!targetSid && global.CowAiHistoryStore) {
+        const activeSess = global.CowAiHistoryStore.getActiveSession();
+        if (activeSess && activeSess.kind === 'project') {
+          targetSid = String(activeSess.id);
+        }
+      }
       pendingRebindSessionId = null;
 
       if (btnReadServer) btnReadServer.disabled = true;
-      setStatus('Đang gắn 1-1 thư mục vào đoạn chat & lập chỉ mục RAG...', false);
+      setStatus('Đang gắn thư mục vào dự án & lập chỉ mục RAG...', false);
 
       try {
         const res = await fetch('/api/agent/workspace/bind', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId: sess.id, path: cleanPath })
+          body: JSON.stringify({ sessionId: targetSid ? String(targetSid) : '', path: cleanPath })
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
@@ -419,7 +419,8 @@
         }
 
         if (data.workspace) {
-          onFolderSelectedSuccess(data.workspace, sess.id);
+          const finalSid = String(data.sessionId || data.chatSessionId || data.workspace.sessionId);
+          await onFolderSelectedSuccess(data.workspace, finalSid);
         }
       } catch {
         setStatus('Lỗi kết nối máy chủ khi mở thư mục.', true);
@@ -453,8 +454,8 @@
       if (!popover || popover.classList.contains('hidden')) return;
       const addProjBtn = document.getElementById('sidebarAddProjectBtn');
       if (!popover.contains(e.target) &&
-          (!folderBtn || !folderBtn.contains(e.target)) &&
-          (!addProjBtn || !addProjBtn.contains(e.target))) {
+        (!folderBtn || !folderBtn.contains(e.target)) &&
+        (!addProjBtn || !addProjBtn.contains(e.target))) {
         setOpen(false);
       }
     });
@@ -513,12 +514,13 @@
       return;
     }
 
+    const isImage = file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(extension);
     const reader = new FileReader();
     reader.onload = function (e) {
       const content = e.target.result;
 
       currentAttachment = {
-        type: 'file',
+        type: isImage ? 'image' : 'file',
         name: file.name,
         size: file.size,
         extension: extension,
@@ -533,7 +535,11 @@
       clearAttachment(previewArea);
     };
 
-    reader.readAsText(file);
+    if (isImage) {
+      reader.readAsDataURL(file);
+    } else {
+      reader.readAsText(file);
+    }
   }
 
   async function processBrowserFolder(fileList, previewArea, existingSessionId, dirHandle) {
@@ -624,6 +630,16 @@
           <button type="button" class="attachment-chip__remove" id="removeAttachmentBtn" aria-label="Xóa thư mục đính kèm">✕</button>
         </div>
       `;
+    } else if (currentAttachment.type === 'image') {
+      const sizeKb = (currentAttachment.size / 1024).toFixed(1);
+      previewArea.innerHTML = `
+        <div class="attachment-chip" id="attachmentChip">
+          <img src="${currentAttachment.content}" alt="" style="width: 20px; height: 20px; object-fit: cover; border-radius: 4px; flex-shrink: 0;" />
+          <span class="attachment-chip__name" title="${escapeHtml(currentAttachment.name)}">${escapeHtml(currentAttachment.name)}</span>
+          <span class="attachment-chip__size">(${sizeKb} KB)</span>
+          <button type="button" class="attachment-chip__remove" id="removeAttachmentBtn" aria-label="Xóa ảnh đính kèm">✕</button>
+        </div>
+      `;
     } else {
       const sizeKb = (currentAttachment.size / 1024).toFixed(1);
       previewArea.innerHTML = `
@@ -674,6 +690,11 @@
     if (currentAttachment.type === 'folder') {
       const question = cleanedPrompt || 'Hãy phân tích cấu trúc, mục đích và các thành phần chính của thư mục này.';
       return `Bạn là AI Agent kỹ thuật đang truy cập và đọc thư mục "${currentAttachment.fullPath || currentAttachment.name}" (${currentAttachment.engine}, ${currentAttachment.fileCount} tệp).\n\nYÊU CẦU:\n${question}\n\n--- NGỮ CẢNH THƯ MỤC ---\n${currentAttachment.content}\n--- HẾT NGỮ CẢNH THƯ MỤC ---`;
+    }
+
+    if (currentAttachment.type === 'image') {
+      const question = cleanedPrompt || 'Hãy mô tả và phân tích chi tiết hình ảnh này.';
+      return `${question}\n\n![${currentAttachment.name}](${currentAttachment.content})`;
     }
 
     const ext = currentAttachment.extension || 'txt';

@@ -2839,6 +2839,19 @@ html.light .studio-timeline-dock {
   border-color: var(--cow-accent);
 }
 
+.badge-aspect-locked {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  letter-spacing: 0.5px;
+}
+
 .composition-type-selector {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2855,8 +2868,9 @@ html.light .studio-timeline-dock {
 
 .btn-comp-type {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
   padding: 12px 14px;
   background: #141414;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -2882,14 +2896,19 @@ html.light .studio-timeline-dock {
 
 .btn-comp-type .comp-icon {
   font-size: 1.1rem;
-  margin-bottom: 6px;
+  margin-bottom: 0;
   color: #ffffff;
+  flex-shrink: 0;
 }
 
 .btn-comp-type .comp-label {
   font-weight: 600;
   font-size: 0.88rem;
   color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .btn-comp-type .comp-desc {
@@ -3581,22 +3600,28 @@ html.light .studio-panel {
   color: #000000 !important;
 }
 
+.studio-editor-container .btn-aspect:disabled {
+  opacity: 1 !important;
+  cursor: default !important;
+  pointer-events: none !important;
+}
+
 .studio-editor-container .stage-canvas-wrapper.aspect-16-9 {
   aspect-ratio: 16 / 9 !important;
   width: 100% !important;
   max-width: 880px !important;
   height: auto !important;
   max-height: calc(100vh - 290px) !important;
-  border-radius: 8px !important;
-  border: 1px solid #272727 !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85) !important;
+  border-radius: 12px !important;
+  border: 2px solid #FFB6C9 !important;
+  box-shadow: 0 16px 40px rgba(255, 182, 201, 0.35) !important;
   margin: 0 auto !important;
   position: relative !important;
   overflow: hidden !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  background: #000000 !important;
+  background: #FFE4EC !important;
 }
 
 .studio-editor-container .stage-canvas-wrapper.aspect-9-16 {
@@ -3606,16 +3631,16 @@ html.light .studio-panel {
   min-height: 320px !important;
   width: auto !important;
   max-width: 100% !important;
-  border-radius: 10px !important;
-  border: 1px solid #272727 !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85) !important;
+  border-radius: 16px !important;
+  border: 2px solid #FFB6C9 !important;
+  box-shadow: 0 16px 40px rgba(255, 182, 201, 0.35) !important;
   margin: 0 auto !important;
   position: relative !important;
   overflow: hidden !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  background: #000000 !important;
+  background: #FFE4EC !important;
 }
 
 .studio-editor-container .stage-canvas-wrapper.aspect-1-1 {
@@ -3625,16 +3650,16 @@ html.light .studio-panel {
   min-height: 320px !important;
   width: auto !important;
   max-width: 100% !important;
-  border-radius: 10px !important;
-  border: 1px solid #272727 !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85) !important;
+  border-radius: 14px !important;
+  border: 2px solid #FFB6C9 !important;
+  box-shadow: 0 16px 40px rgba(255, 182, 201, 0.35) !important;
   margin: 0 auto !important;
   position: relative !important;
   overflow: hidden !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  background: #000000 !important;
+  background: #FFE4EC !important;
 }
 
 .studio-render-mode-select {
@@ -4754,6 +4779,7 @@ html.light .studio-render-mode-select {
 }
 
 .hub-projects-empty {
+  grid-column: 1 / -1;
   text-align: center;
   padding: 36px 16px;
   background: var(--studio-surface, #181818);
@@ -6455,15 +6481,16 @@ html.light .studio-render-progress__fill {
 
 .stage-caption-container {
   position: absolute;
-  left: 5%;
-  right: 5%;
+  left: 6%;
+  right: 6%;
   bottom: 16px;
   z-index: 4;
   text-align: center;
-  background: rgba(9, 9, 11, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  padding: 10px 16px;
+  background: #FFF6C9 !important;
+  border: 1.5px solid #FFE082 !important;
+  border-radius: 14px !important;
+  padding: 10px 16px !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08) !important;
   pointer-events: none;
 }
 
@@ -6479,16 +6506,16 @@ html.light .studio-render-progress__fill {
 }
 
 .stage-caption-title {
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   font-weight: 700;
-  color: #ffffff;
+  color: #1F1F1F !important;
   margin: 0 0 3px 0;
 }
 
 .stage-caption-subtitle {
   font-size: 0.82rem;
   line-height: 1.45;
-  color: #e4e4e7;
+  color: #2D2D2D !important;
   margin: 0;
 }
 

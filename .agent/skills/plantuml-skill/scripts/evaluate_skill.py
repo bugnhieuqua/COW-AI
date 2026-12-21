@@ -1,5 +1,5 @@
 """
-Skill Evaluation Runner (v1.0.0)
+Skill Evaluation Runner (.0.0)
 Automates the performance measurement of plantuml-skill.
 """
 import json

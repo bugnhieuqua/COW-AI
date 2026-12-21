@@ -1,26 +1,79 @@
 <div class="model-selector" id="modelSelector">
-    <!-- Input hidden để gửi lên Backend ASP.NET Core -->
-    <input type="hidden" name="selectedModel" id="hiddenSelectedModel" value="gemini" />
+    <!-- Input hidden để gửi lên Backend ASP.NET Core: Mặc định ưu tiên cao nhất Local AI -->
+    <input type="hidden" name="selectedModel" id="hiddenSelectedModel" value="cow-ai-local" />
     <input type="hidden" name="temperature" id="hiddenTemperature" value="0.7" />
     <input type="hidden" name="maxTokens" id="hiddenMaxTokens" value="2048" />
 
     <!-- Trigger (Nút bấm) -->
     <button type="button" class="model-trigger" id="modelTrigger" aria-haspopup="listbox" aria-expanded="false">
-        <span class="model-trigger__label" id="currentModelLabel">Gemini 2.0 Flash</span>
+        <span class="model-trigger__label" id="currentModelLabel">COW.AI (Qwen 2.5 Coder 7B)</span>
         <svg class="model-trigger__chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
     </button>
 
     <!-- Menu (Popover xổ lên trên) -->
     <div class="model-menu" id="modelMenu" role="listbox" aria-labelledby="modelTrigger">
-        <div class="model-menu__header">Mô hình Trí tuệ Nhân tạo</div>
-        
-        <!-- Danh sách Model Dự án COW.AI -->
-        <div class="model-option" role="option" aria-selected="false" data-value="auto" data-category="ai" tabindex="0">
-            <span class="model-option__name">Auto (Tự động)</span>
+        <!-- Nhóm 1: LOCAL AI - Ưu tiên cao nhất -->
+        <div class="model-menu__header model-menu__header--ollama-local">
+            <div class="model-menu__header-title">
+                <svg class="header-icon header-icon--local" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                    <rect x="9" y="9" width="6" height="6"></rect>
+                    <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path>
+                </svg>
+                <span>Local AI (Ollama GPU)</span>
+            </div>
+            <span class="model-badge-local">Ưu tiên cao nhất</span>
+        </div>
+
+        <div class="model-option selected" role="option" aria-selected="true" data-value="cow-ai-local" data-category="ollama" tabindex="0">
+            <div class="model-option__info">
+                <span class="model-option__name">COW.AI (Qwen 2.5 Coder 7B)</span>
+                <span class="model-option__subtitle">Fine-tuned Coder • Xử lý mã nguồn & Agent</span>
+            </div>
             <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
         </div>
 
-        <div class="model-option selected" role="option" aria-selected="true" data-value="gemini" data-category="ai" tabindex="0">
+        <div class="model-option" role="option" aria-selected="false" data-value="deepseek-local" data-category="ollama" tabindex="0">
+            <div class="model-option__info">
+                <span class="model-option__name">DeepSeek R1 (Local 8.2B)</span>
+                <span class="model-option__subtitle">Suy luận logic & toán học cục bộ</span>
+            </div>
+            <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+        </div>
+
+        <div class="model-option" role="option" aria-selected="false" data-value="qwen25-coder" data-category="ollama" tabindex="0">
+            <div class="model-option__info">
+                <span class="model-option__name">Qwen 2.5 Coder 7B</span>
+                <span class="model-option__subtitle">Alibaba Cloud • Lập trình chuyên sâu</span>
+            </div>
+            <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+        </div>
+
+        <div class="model-option" role="option" aria-selected="false" data-value="qwen25-studio" data-category="ollama" tabindex="0">
+            <div class="model-option__info">
+                <span class="model-option__name">Qwen 2.5 7B</span>
+                <span class="model-option__subtitle">Tổng hợp văn bản, Studio & Đa tác vụ</span>
+            </div>
+            <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+        </div>
+
+        <div class="model-option" role="option" aria-selected="false" data-value="local-image" data-category="local-image" tabindex="0">
+            <div class="model-option__info">
+                <span class="model-option__name">Local Image (SDXL Turbo)</span>
+                <span class="model-option__subtitle">SDXL Turbo • Tạo ảnh siêu tốc (/imags)</span>
+            </div>
+            <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+        </div>
+
+        <div class="model-menu__divider"></div>
+        <div class="model-menu__header">Mô hình Điện toán Đám mây & Tìm kiếm</div>
+        
+        <div class="model-option" role="option" aria-selected="false" data-value="auto" data-category="ai" tabindex="0">
+            <span class="model-option__name">Auto (Tự động chọn Local AI)</span>
+            <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+        </div>
+
+        <div class="model-option" role="option" aria-selected="false" data-value="gemini" data-category="ai" tabindex="0">
             <span class="model-option__name">Gemini 2.0 Flash</span>
             <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
         </div>
@@ -31,7 +84,7 @@
         </div>
 
         <div class="model-option" role="option" aria-selected="false" data-value="deepseek" data-category="ai" tabindex="0">
-            <span class="model-option__name">DeepSeek R1</span>
+            <span class="model-option__name">DeepSeek R1 (Cloud)</span>
             <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
         </div>
 
@@ -47,43 +100,6 @@
 
         <div class="model-option" role="option" aria-selected="false" data-value="duckduckgo" data-category="ai" tabindex="0">
             <span class="model-option__name">DuckDuckGo Search</span>
-            <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
-        </div>
-
-        <div class="model-menu__divider"></div>
-        <div class="model-menu__header model-menu__header--ollama-local">
-            <div class="model-menu__header-title">
-                <svg class="header-icon header-icon--local" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="4" y="4" width="16" height="16" rx="2"></rect>
-                    <rect x="9" y="9" width="6" height="6"></rect>
-                    <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path>
-                </svg>
-                <span>Mô hình Ollama</span>
-            </div>
-            <span class="model-badge-local">Tốc độ cao</span>
-        </div>
-
-        <div class="model-option" role="option" aria-selected="false" data-value="cow-ai-local" data-category="ollama" tabindex="0">
-            <div class="model-option__info">
-                <span class="model-option__name">COW.AI (Qwen 2.5 Coder 7B)</span>
-                
-            </div>
-            <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
-        </div>
-
-        <div class="model-option" role="option" aria-selected="false" data-value="qwen25-coder" data-category="ollama" tabindex="0">
-            <div class="model-option__info">
-                <span class="model-option__name">Qwen 2.5 Coder 7B</span>
-                
-            </div>
-            <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
-        </div>
-
-        <div class="model-option" role="option" aria-selected="false" data-value="local-image" data-category="local-image" tabindex="0">
-            <div class="model-option__info">
-                <span class="model-option__name">Local Image (SDXL Turbo)</span>
-                <span class="model-option__subtitle">SDXL Turbo • Tạo ảnh siêu tốc (/imags)</span>
-            </div>
             <svg class="model-option__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
         </div>
 

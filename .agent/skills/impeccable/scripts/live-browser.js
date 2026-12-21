@@ -41,15 +41,15 @@
   // not a washed theme-adjusted one. These mirror the kit's picker
   // colors in site/styles/kinpaku-kit.css; keep them in sync by hand.
   const C = {
-    brand:     'oklch(84% 0.19 80.46)',         // kinpaku gold
-    brandHov:  'oklch(86% 0.07 84)',            // kinpaku-pale (hover lift)
+    brand: 'oklch(84% 0.19 80.46)',         // kinpaku gold
+    brandHov: 'oklch(86% 0.07 84)',            // kinpaku-pale (hover lift)
     brandSoft: 'oklch(84% 0.19 80.46 / 0.18)',  // kinpaku-dim
-    ink:       'oklch(4% 0.004 95)',            // lacquer-deep
-    ash:       'oklch(55% 0.018 82)',           // warm muted text
-    paper:     'oklch(98% 0.005 95 / 0.92)',    // light overlay on user pages
-    paperSolid:'oklch(98% 0.005 95)',
-    mist:      'oklch(90% 0.008 82 / 0.6)',     // light hairline
-    white:     'oklch(99% 0 0)',
+    ink: 'oklch(4% 0.004 95)',            // lacquer-deep
+    ash: 'oklch(55% 0.018 82)',           // warm muted text
+    paper: 'oklch(98% 0.005 95 / 0.92)',    // light overlay on user pages
+    paperSolid: 'oklch(98% 0.005 95)',
+    mist: 'oklch(90% 0.008 82 / 0.6)',     // light hairline
+    white: 'oklch(99% 0 0)',
   };
   // Picker bar chrome - mirrors .live-demo-gbar / .live-demo-ctx in kinpaku-kit.css.
   // Quiet neutral elevation: no gold halo ring (gold is reserved for the brand
@@ -263,10 +263,10 @@
         }
       };
       apply();
-      if (document.fonts?.ready) document.fonts.ready.then(apply).catch(() => {});
+      if (document.fonts?.ready) document.fonts.ready.then(apply).catch(() => { });
       window.addEventListener('load', apply, { once: true });
     }
-  } catch {}
+  } catch { }
 
   // UI refs
   let highlightEl = null;
@@ -680,7 +680,7 @@
         startPin: { x: pin.x, y: pin.y },
         moved: false,
       };
-      try { annotOverlayEl.setPointerCapture(e.pointerId); } catch {}
+      try { annotOverlayEl.setPointerCapture(e.pointerId); } catch { }
       e.stopPropagation(); e.preventDefault();
       return;
     }
@@ -693,7 +693,7 @@
     }
     const p = localCoords(e);
     annotPointer = { kind: 'new', x0: p.x, y0: p.y, moved: false, strokeEl: null, strokePoints: null };
-    try { annotOverlayEl.setPointerCapture(e.pointerId); } catch {}
+    try { annotOverlayEl.setPointerCapture(e.pointerId); } catch { }
     e.stopPropagation(); e.preventDefault();
   }
 
@@ -765,7 +765,7 @@
 
   function onAnnotUp(e) {
     if (placeholderResizeDrag) {
-      try { annotOverlayEl.releasePointerCapture(e.pointerId); } catch {}
+      try { annotOverlayEl.releasePointerCapture(e.pointerId); } catch { }
       placeholderResizeDrag = null;
       e.stopPropagation();
       return;
@@ -775,7 +775,7 @@
     if (annotPointer.kind === 'pin') {
       const wasDrag = annotPointer.moved;
       const idx = annotPointer.idx;
-      try { annotOverlayEl.releasePointerCapture(e.pointerId); } catch {}
+      try { annotOverlayEl.releasePointerCapture(e.pointerId); } catch { }
       annotPointer = null;
       if (wasDrag) {
         // A drag is an intentional reposition; a follow-up click shouldn't be
@@ -800,7 +800,7 @@
       renderAllPins();
       beginEditPin(idx);
     }
-    try { annotOverlayEl.releasePointerCapture(e.pointerId); } catch {}
+    try { annotOverlayEl.releasePointerCapture(e.pointerId); } catch { }
     annotPointer = null;
     if (configureKind === 'insert') syncInsertCreateButton();
     e.stopPropagation();
@@ -1050,9 +1050,9 @@
       cssCustomProperties: props,
       parentContext: el.parentElement
         ? '<' + el.parentElement.tagName.toLowerCase()
-          + (el.parentElement.id ? ' id="' + el.parentElement.id + '"' : '')
-          + (el.parentElement.className ? ' class="' + el.parentElement.className + '"' : '')
-          + '>'
+        + (el.parentElement.id ? ' id="' + el.parentElement.id + '"' : '')
+        + (el.parentElement.className ? ' class="' + el.parentElement.className + '"' : '')
+        + '>'
         : null,
       boundingRect: { width: Math.round(r.width), height: Math.round(r.height) },
     };
@@ -2289,7 +2289,7 @@
       parentWidth: ph.parentNode?.getBoundingClientRect().width || PLACEHOLDER_MIN_WIDTH,
       pointerId: e.pointerId,
     };
-    try { annotOverlayEl.setPointerCapture(e.pointerId); } catch {}
+    try { annotOverlayEl.setPointerCapture(e.pointerId); } catch { }
     e.stopPropagation();
     e.preventDefault();
   }
@@ -2911,7 +2911,7 @@
       // dot wore an accent ring.
       const dotBg = active ? C.brand
         : arrived ? BP.textDim
-        : 'transparent';
+          : 'transparent';
       const dotBorder = arrived ? 'none' : '1.5px solid ' + BP.hairline;
       const dot = el('div', {
         width: active ? '8px' : '6px',
@@ -4681,7 +4681,7 @@
         altKey: source.altKey,
       });
       target.dispatchEvent(event);
-    } catch {}
+    } catch { }
   }
 
   function bindEditBadgeProxy(proxy, target) {
@@ -5573,7 +5573,7 @@
   // come in kinds: `collection` hydrates from the live DOM's rendered items
   // (count by the item root selector, texts by slot order), `condition` from
   // whether the branch's probe element is currently rendered, `text` from the
-  // v1 index-zip run over the markup WITH control-flow regions stripped and
+  //  index-zip run over the markup WITH control-flow regions stripped and
   // the live tree WITH item elements excluded, so loop tokens can never shift
   // slots again. `handler` props keep their no-op defaults.
   function buildSveltePropValuesV2(liveEl, manifest) {
@@ -5672,7 +5672,7 @@
     for (const kind of ['each', 'if']) {
       const open = '{#' + kind;
       const close = '{/' + kind + '}';
-      for (;;) {
+      for (; ;) {
         const start = out.indexOf(open);
         if (start === -1) break;
         let depth = 0;
@@ -5697,7 +5697,7 @@
 
   function stripSvelteKeyDelimiters(markup) {
     let out = String(markup || '');
-    for (;;) {
+    for (; ;) {
       const start = out.indexOf('{#key');
       if (start === -1) break;
       // The opening tag runs to its matching close brace (expressions inside
@@ -6329,7 +6329,7 @@
     const sessionId = currentSessionId;
     if (!sessionId) return;
     console.warn('[impeccable] Discarding orphaned session ' + sessionId + ': ' + reason);
-    sendEvent({ type: 'discard', id: sessionId, orphaned: true }).catch(() => {});
+    sendEvent({ type: 'discard', id: sessionId, orphaned: true }).catch(() => { });
     markSessionHandled();
     cleanup({ instantChrome: true });
     showToast('The previous live session no longer matches the source file, so it was discarded. Pick an element to start fresh.', 6000);
@@ -6877,12 +6877,12 @@
     const selector = '[data-impeccable-variants="' + sessionId + '"]';
     let observer = null;
     let timer = null;
-    const stopWatching = function() {
+    const stopWatching = function () {
       observer?.disconnect();
       if (timer) clearTimeout(timer);
       discardedFrameworkWrapperWatchers.delete(sessionId);
     };
-    const finishIfGone = function() {
+    const finishIfGone = function () {
       if (document.querySelector(selector)) return false;
       removeDiscardStateStylesheet(sessionId);
       stopWatching();
@@ -6891,7 +6891,7 @@
     if (finishIfGone()) return;
     observer = new MutationObserver(finishIfGone);
     observer.observe(document.body, { childList: true, subtree: true });
-    const resolveStillMounted = function() {
+    const resolveStillMounted = function () {
       if (finishIfGone()) return;
       const replacementActive = !!currentSessionId
         || (state !== 'IDLE' && state !== 'PICKING');
@@ -6926,7 +6926,7 @@
       ? initialAnchorTop
       : resolveScrollLockAnchorTop();
 
-    try { history.scrollRestoration = 'manual'; } catch {}
+    try { history.scrollRestoration = 'manual'; } catch { }
 
     // Suppress the browser's scroll-anchoring on the scroll root so it can't
     // fight our manual scroll correction. Apply this as a stylesheet rule, not
@@ -7908,7 +7908,7 @@
       // lapsed mid-capture, or the request timed out): drop the local
       // session and hand the surface back.
       if (body.error === 'agent_target_already_served' && msg.type === 'generate'
-          && msg.id && msg.id === currentSessionId) {
+        && msg.id && msg.id === currentSessionId) {
         abandonSupersededGo(msg.id);
         return null;
       }
@@ -7918,7 +7918,7 @@
       // report it would freeze the picker behind a session that can never
       // complete, so drop the local state and hand the surface back.
       if (body.error === 'unknown_session' && msg.type === 'checkpoint'
-          && msg.id && msg.id === currentSessionId) {
+        && msg.id && msg.id === currentSessionId) {
         abandonForeignSession(msg.id);
         return null;
       }
@@ -7927,7 +7927,7 @@
 
     if (msg.type === 'generate' || msg.type === 'steer') {
       const creation = doSend();
-      sessionCreationGate = creation.then(() => {}, () => {});
+      sessionCreationGate = creation.then(() => { }, () => { });
       return creation;
     }
     return sessionCreationGate.then(doSend);
@@ -8134,7 +8134,7 @@
     while (node && depth < 12) {
       // 1. Active dialog / modal
       if (node.tagName === 'DIALOG' || (node.getAttribute && node.getAttribute('role') === 'dialog'
-          && node.getAttribute('aria-modal') === 'true')) {
+        && node.getAttribute('aria-modal') === 'true')) {
         showToast('Heads up: this element lives inside a dialog. If state resets during generation, you may need to re-open it.', 6000);
         return;
       }
@@ -8727,7 +8727,7 @@
   }
 
   async function captureElementToBlob(el, snapshot, rect) {
-    try { if (document.fonts?.ready) await document.fonts.ready; } catch {}
+    try { if (document.fonts?.ready) await document.fonts.ready; } catch { }
     const hasAnnotations = snapshot && (snapshot.comments.length > 0 || snapshot.strokes.length > 0);
     let annotNode = null;
     let savedPosition = null;
@@ -9113,7 +9113,7 @@ void main() {
     if (shaderState.canvas) shaderState.canvas.remove();
     if (shaderState.objectUrl) URL.revokeObjectURL(shaderState.objectUrl);
     const lose = shaderState.gl?.getExtension?.('WEBGL_lose_context');
-    try { lose?.loseContext(); } catch {}
+    try { lose?.loseContext(); } catch { }
     shaderState = null;
     removeStrayShaderNode();
   }
@@ -9147,7 +9147,7 @@ void main() {
       if (epoch === shaderEpoch) return false;
       node.remove();
       const lose = gl?.getExtension?.('WEBGL_lose_context');
-      try { lose?.loseContext(); } catch {}
+      try { lose?.loseContext(); } catch { }
       return true;
     };
     const canvas = document.createElement('canvas');
@@ -9168,7 +9168,7 @@ void main() {
     uiAppend(canvas);
 
     const gl = canvas.getContext('webgl', { premultipliedAlpha: false, preserveDrawingBuffer: false })
-            || canvas.getContext('experimental-webgl');
+      || canvas.getContext('experimental-webgl');
     if (!gl) {
       // WebGL unavailable: use the captured bitmap as a background overlay so
       // the user still sees something meaningful during generation.
@@ -9193,11 +9193,11 @@ void main() {
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
         -1, -1, 0, 1,
-         1, -1, 1, 1,
-        -1,  1, 0, 0,
-        -1,  1, 0, 0,
-         1, -1, 1, 1,
-         1,  1, 1, 0,
+        1, -1, 1, 1,
+        -1, 1, 0, 0,
+        -1, 1, 0, 0,
+        1, -1, 1, 1,
+        1, 1, 1, 0,
       ]), gl.STATIC_DRAW);
       const posLoc = gl.getAttribLocation(program, 'a_position');
       const uvLoc = gl.getAttribLocation(program, 'a_uv');
@@ -9220,7 +9220,7 @@ void main() {
       console.warn('[impeccable] shader bitmap decode failed:', err);
       if (abandoned(canvas, gl)) return;
       const lose = gl.getExtension?.('WEBGL_lose_context');
-      try { lose?.loseContext(); } catch {}
+      try { lose?.loseContext(); } catch { }
       showShaderBitmapFallback(canvas, blob);
       return;
     }
@@ -9353,7 +9353,7 @@ void main() {
 
   function scheduleAcceptCleanup(accepted) {
     const recoveryRevision = liveInteractionRevision;
-    queueMicrotask(function() {
+    queueMicrotask(function () {
       if (pendingAcceptedSession?.id !== accepted?.id) return;
       // Svelte previews live in an adapter-owned mount rather than in source
       // wrapper markup. Promote the mounted variant before releasing the
@@ -9370,7 +9370,7 @@ void main() {
     // in SAVING or block the user's next pick.
     if (!accepted?.isSvelteComponent) {
       watchForHandledRuntimeWrapper(accepted?.id, recoveryRevision);
-      setTimeout(function() {
+      setTimeout(function () {
         if (deferredRecoverySuperseded(accepted?.id, recoveryRevision)) return;
         if (!acceptedDomAlreadyClean(accepted)) ensureAcceptedDomClean(accepted, recoveryRevision);
       }, 1200);
@@ -9418,7 +9418,7 @@ void main() {
       // framework-owned preview tree mounted even though source is clean. Give
       // HMR another grace window, then reload from clean source rather than
       // violating reconciler ownership with a manual DOM mutation.
-      setTimeout(function() {
+      setTimeout(function () {
         if (deferredRecoverySuperseded(pending?.id, recoveryRevision)) return;
         if (!acceptedDomAlreadyClean(pending)) location.reload();
       }, 2000);
@@ -9864,7 +9864,7 @@ void main() {
         if (restoreOriginal) showOriginalDuringDiscard(cleanupSessionId);
         else for (const discardWrapper of discardWrappers) discardWrapper.style.display = 'none';
       }
-      setTimeout(function() {
+      setTimeout(function () {
         const recoverySuperseded = deferredRecoverySuperseded(cleanupSessionId, cleanupRevision);
         if (!cleanupSessionId) {
           removeDiscardStateStylesheet();
@@ -9890,7 +9890,7 @@ void main() {
           // As on accept, never restructure framework-owned DOM. If HMR missed
           // the final source rewrite, reload once after a grace window so the
           // discarded source becomes authoritative without a reconciler race.
-          setTimeout(function() {
+          setTimeout(function () {
             const staleWrappers = discardedWrappers(cleanupSessionId);
             if (deferredRecoverySuperseded(cleanupSessionId, cleanupRevision)) {
               if (staleWrappers.length === 0) removeDiscardStateStylesheet(cleanupSessionId);
@@ -10008,7 +10008,7 @@ void main() {
         const key = sessionStorage.key(i);
         if (key?.startsWith(HANDLED_WRAPPER_RELOAD_KEY + ':')) sessionStorage.removeItem(key);
       }
-    } catch {}
+    } catch { }
   }
 
   function scheduleHandledRuntimeWrapperReload(wrapper, recoveryRevision = liveInteractionRevision) {
@@ -10023,7 +10023,7 @@ void main() {
       reloadAttempts = Number(sessionStorage.getItem(handledWrapperReloadKey(sessionId))) || 0;
       if (reloadAttempts >= 2) return true;
       sessionStorage.setItem(handledWrapperReloadKey(sessionId), String(reloadAttempts + 1));
-    } catch {}
+    } catch { }
     handledRuntimeWrapperReloadSessions.add(sessionId);
 
     // A framework refresh can replace the variants tree with an intermediate
@@ -10031,7 +10031,7 @@ void main() {
     // Let the file-side cleanup settle, then reload once from authoritative
     // source. The sessionStorage stamp prevents a stale dev-server response
     // from turning this recovery into a reload loop.
-    setTimeout(function() {
+    setTimeout(function () {
       if (deferredRecoverySuperseded(sessionId, recoveryRevision)) {
         clearHandledWrapperReloadStamp(sessionId);
         handledRuntimeWrapperReloadSessions.delete(sessionId);
@@ -10056,7 +10056,7 @@ void main() {
     existing?.observer.disconnect();
     if (existing?.timer) clearTimeout(existing.timer);
 
-    const findHandledWrapper = function() {
+    const findHandledWrapper = function () {
       const wrapper = document.querySelector(
         '[data-impeccable-variants="' + sessionId + '"],'
         + '[data-impeccable-carbonize="' + sessionId + '"]',
@@ -10070,7 +10070,7 @@ void main() {
     // framework tree still reloads from the now-authoritative source.
     const observer = new MutationObserver(findHandledWrapper);
     observer.observe(document.body, { childList: true, subtree: true });
-    const timer = setTimeout(function() {
+    const timer = setTimeout(function () {
       if (handledRuntimeWrapperWatchers.get(sessionId)?.observer !== observer) return;
       observer.disconnect();
       handledRuntimeWrapperWatchers.delete(sessionId);
@@ -10125,7 +10125,7 @@ void main() {
     // for this wrapper, it's an orphan (reload / failed mount): drop it and let
     // the live-server's SSE re-inject the manifest if the session is still live.
     if (isFrameworkComponentPreviewMode(wrapper.dataset.impeccablePreview)
-        && svelteComponentSession?.sessionId !== sessionId) {
+      && svelteComponentSession?.sessionId !== sessionId) {
       wrapper.remove();
       if (restoreSessionWithoutWrapper('browser_resumed_svelte_orphan_wrapper')) return true;
       clearSession();
@@ -10187,7 +10187,7 @@ void main() {
     // restores a pending Tune state from the cache; the helper knows whether
     // that generation already finished.
     if (arrivedVariants >= expectedVariants && expectedVariants > 0
-        && (parameterGenerationState === 'pending' || parameterGenerationState === 'loading')) {
+      && (parameterGenerationState === 'pending' || parameterGenerationState === 'loading')) {
       settleParameterStateFromHelper(sessionId);
     }
 
@@ -11846,7 +11846,7 @@ void main() {
 
     const insertBtn = makeIconBtn({
       id: PREFIX + '-insert-toggle',
-      svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
+      svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 54"/><path d="M5 12h14"/></svg>',
       label: 'Insert',
       ariaLabel: 'Insert new element',
       onClick: () => toggleInsert(),
@@ -11988,7 +11988,7 @@ void main() {
       cursor: 'pointer',
       transition: 'color 0.12s ease, background 0.12s ease, box-shadow 0.18s ease',
     });
-    pendingTrashBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto"><path d="M3 4h8"/><path d="M5 4V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1"/><path d="M4 4l.5 7a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1L10 4"/></svg>';
+    pendingTrashBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto"><path d="M3 4h8"/><path d="M5 4V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1"/><path d="M4 4l.5 7a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1L10 4"/></svg>';
     const pendingTrashTooltipEl = el('span', {
       position: 'absolute',
       bottom: 'calc(100% + 8px)',
@@ -12494,16 +12494,16 @@ void main() {
   // Neutral panel palette - deliberately NOT Impeccable-branded. The panel is
   // a viewer of the project's design system, not an Impeccable surface.
   const DP = {
-    canvas:   'oklch(94% 0 0)',            // panel background
-    tile:     'oklch(98.5% 0 0)',          // card-on-canvas
-    tileAlt:  'oklch(96% 0 0)',            // subtler tile for inner surfaces
-    ink:      'oklch(15% 0 0)',
-    ink2:     'oklch(35% 0 0)',
-    meta:     'oklch(55% 0 0)',
+    canvas: 'oklch(94% 0 0)',            // panel background
+    tile: 'oklch(98.5% 0 0)',          // card-on-canvas
+    tileAlt: 'oklch(96% 0 0)',            // subtler tile for inner surfaces
+    ink: 'oklch(15% 0 0)',
+    ink2: 'oklch(35% 0 0)',
+    meta: 'oklch(55% 0 0)',
     hairline: 'oklch(88% 0 0)',
     hairlineSoft: 'oklch(92% 0 0)',
-    amber:    'oklch(77% 0.13 82)',         // stale-hint accent
-    amberBg:  'oklch(89% 0.055 84)',
+    amber: 'oklch(77% 0.13 82)',         // stale-hint accent
+    amberBg: 'oklch(89% 0.055 84)',
   };
 
   function designPanelCss(BP) {
@@ -13588,7 +13588,7 @@ void main() {
   //
 
   function init() {
-    try { history.scrollRestoration = 'manual'; } catch {}
+    try { history.scrollRestoration = 'manual'; } catch { }
     initHighlight();
     initEditBadge();
     initAnnotOverlay();

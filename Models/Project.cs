@@ -30,7 +30,7 @@ public class Project
     public string Voice { get; set; } = "Hải Đăng";
 
     [MaxLength(50)]
-    public string VideoType { get; set; } = "comparison"; // comparison, sequential
+    public string VideoType { get; set; } = "sequential"; // sequential (chuẩn Nen.md ); comparison (tạm khóa ở )
 
     [MaxLength(16)]
     public string AspectRatio { get; set; } = "16:9"; // 16:9, 9:16, 1:1

@@ -9,7 +9,8 @@
     var totalSeconds = hasScenes ? activeProject!.Scenes.Sum(s => s.DurationSeconds > 0 ? s.DurationSeconds : 5) : 0;
     var totalTimeText = TimeSpan.FromSeconds(totalSeconds).ToString(@"mm\:ss");
     var activeAspect = string.IsNullOrWhiteSpace(activeProject?.AspectRatio) ? "16:9" : activeProject.AspectRatio.Trim();
-    var isAspectLocked = activeProject?.IsAspectLocked ?? false;
+    var isBlankCanvas = (activeProject?.VideoType == "blank" || activeProject?.Title == "Bảng vẽ trống") && !(activeProject?.IsAspectLocked ?? false);
+    var isAspectLocked = activeProject?.IsAspectLocked ?? (!isBlankCanvas && activeProject != null);
     var aspectClass = activeAspect == "9:16" ? "aspect-9-16" : (activeAspect == "1:1" ? "aspect-1-1" : "aspect-16-9");
     var initCanvasW = activeAspect == "9:16" ? 360 : (activeAspect == "1:1" ? 480 : 640);
     var initCanvasH = activeAspect == "9:16" ? 640 : (activeAspect == "1:1" ? 480 : 360);
@@ -21,7 +22,7 @@
     <meta name="robots" content="noindex, nofollow" />
 }
 
-<div id="studioContainer" class="studio-root-container view-mode-@activeView" data-project-id="@(activeProject?.Id.ToString() ?? "")" data-authenticated="@(isAuthenticated ? "true" : "false")" data-active-view="@activeView" data-active-project-id="@(activeProject?.Id.ToString() ?? "")" data-aspect-ratio="@activeAspect" data-aspect-locked="@(isAspectLocked ? "true" : "false")" data-avatars="@(activeProject?.AvatarsJson ?? "[]")">
+<div id="studioContainer" class="studio-root-container view-mode-@activeView" data-project-id="@(activeProject?.Id.ToString() ?? "")" data-authenticated="@(isAuthenticated ? "true" : "false")" data-active-view="@activeView" data-active-project-id="@(activeProject?.Id.ToString() ?? "")" data-aspect-ratio="@activeAspect" data-aspect-locked="@(isAspectLocked ? "true" : "false")" data-is-blank-canvas="@(isBlankCanvas ? "true" : "false")" data-video-type="@(activeProject?.VideoType ?? (isBlankCanvas ? "blank" : "sequential"))" data-avatars="@(activeProject?.AvatarsJson ?? "[]")">
 
     <!-- =========================================================================
          1. IN-PAGE AUTH MODAL WITH MONOCHROME CLOSE BUTTON [X]
@@ -131,7 +132,7 @@
                     <!-- Cột 1: Video -->
                     <div class="popover-column">
                         <div class="popover-column__title">Video</div>
-                        <button type="button" class="popover-option" onclick="openLatestOrNewEditor()">
+                        <button type="button" class="popover-option" onclick="openBlankCanvas()">
                             <div class="popover-option__icon">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 3"></rect></svg>
                             </div>
@@ -363,14 +364,14 @@
                 <section class="hub-features-section">
                     <h2 class="hub-section-title">Tính năng phổ biến</h2>
                     <div class="hub-features-grid">
-                        <div class="hub-feature-card" onclick="openLatestOrNewEditor()">
+                        <div class="hub-feature-card" onclick="openBlankCanvas()">
                             <div class="hub-feature-card__icon">
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                             </div>
                             <div class="hub-feature-card__title">Trình chỉnh sửa video</div>
                         </div>
 
-                        <div class="hub-feature-card" onclick="openPlanModalFromHub()">
+                        <div class="hub-feature-card" onclick="openPlanModalWithAspect('16:9')">
                             <div class="hub-feature-card__icon">
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
                             </div>
@@ -409,7 +410,10 @@
                                 </button>
                             </div>
                         </div>
-                        <button type="button" class="btn-hub-new-inline" onclick="triggerCreateNew()">+ Bài giảng mới</button>
+                        <button type="button" class="btn-hub-new-inline" onclick="triggerCreateNew()">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                            <span>Bài giảng mới</span>
+                        </button>
                     </div>
 
                     <div id="hubProjectsGrid" class="hub-projects-grid">
@@ -438,7 +442,10 @@
                                             <span>Giọng: @p.Voice</span> · <span>@p.UpdatedAt.ToString("dd/MM/yyyy HH:mm")</span>
                                         </div>
                                         <div class="hub-project-card__actions">
-                                            <button type="button" class="btn-hub-open-editor" onclick="openProjectInEditor(@p.Id)">Mở biên tập ➔</button>
+                                            <button type="button" class="btn-hub-open-editor" onclick="openProjectInEditor(@p.Id)">
+                                                <span>Mở biên tập</span>
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                                            </button>
                                             <button type="button" class="btn-hub-delete-proj" onclick="deleteProjectHub(@p.Id, '@p.Title')" title="Xóa dự án">
                                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                             </button>
@@ -454,12 +461,18 @@
                                 @if (isAuthenticated)
                                 {
                                     <p>Bạn chưa có bài giảng nào. Nhấp "+ Tạo mới" để bắt đầu nạp tài liệu.</p>
-                                    <button type="button" class="btn-hub-create-inline" onclick="triggerCreateNew()">+ Tạo bài giảng đầu tiên</button>
+                                    <button type="button" class="btn-hub-create-inline" onclick="triggerCreateNew()">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                                        <span>Tạo bài giảng đầu tiên</span>
+                                    </button>
                                 }
                                 else
                                 {
                                     <p>Đăng nhập để lưu trữ và quản lý các dự án video bài giảng của bạn.</p>
-                                    <button type="button" class="btn-hub-create-inline" onclick="openStudioLoginModal()">Đăng nhập ngay</button>
+                                    <button type="button" class="btn-hub-create-inline" onclick="openStudioLoginModal()">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line></svg>
+                                        <span>Đăng nhập ngay</span>
+                                    </button>
                                 }
                             </div>
                         }
@@ -494,7 +507,7 @@
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
                             <span>Quay về Studio Hub</span>
                         </button>
-                        <button type="button" id="btnNewProject" class="studio-dropdown-item" onclick="triggerCreateNew()">
+                        <button type="button" id="btnNewProject" class="studio-dropdown-item" onclick="createNewLectureFromHub()">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                             <span>Tạo bài giảng mới</span>
                         </button>
@@ -754,14 +767,15 @@
                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path></svg>
                                             <span>Tạo Audio</span>
                                         </button>
-                                        <button type="button" class="btn-scene-action btn-gen-image" onclick="generateSceneImage(@scene.Id, this)">
+                                        <!-- Tạm thời tắt AI sinh ảnh ở  theo quy chuẩn Nen.md -->
+                                        <button type="button" class="btn-scene-action btn-gen-image" style="display:none;" onclick="generateSceneImage(@scene.Id, this)">
                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
                                             <span>Tạo Ảnh AI</span>
                                         </button>
                                         <label class="btn-scene-action btn-choose-image" title="Chọn ảnh từ máy tính cho phân cảnh này">
                                             <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="scene-file-input" onchange="uploadSceneCustomImage(@scene.Id, this)" style="display:none;" />
                                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                                            <span>Ảnh</span>
+                                            <span>Tải ảnh</span>
                                         </label>
                                         <button type="button" class="btn-scene-action btn-save-scene" onclick="saveSceneChanges(@scene.Id, this)">
                                             <span>Lưu</span>
@@ -793,8 +807,8 @@
                             <div id="selectedFileInfo" class="selected-file-info @(!string.IsNullOrWhiteSpace(activeProject?.SourceFileName) ? "is-success" : "hidden")">@(!string.IsNullOrWhiteSpace(activeProject?.SourceFileName) ? $"✓ Đã nạp: {activeProject!.SourceFileName}" : "")</div>
                         </div>
 
-                        <!-- Dropzone Ảnh Avatar Giảng viên (Tier 17) -->
-                        <div class="avatar-dropzone" id="avatarDropzone" role="button" tabindex="0" aria-label="Chọn ảnh chân dung Giảng viên AI">
+                        <!-- Dropzone Ảnh Avatar Giảng viên (Tạm ẩn ở  theo quy chuẩn Nen.md) -->
+                        <div class="avatar-dropzone" id="avatarDropzone" role="button" tabindex="0" aria-label="Chọn ảnh chân dung Giảng viên AI" style="display:none;">
                             <div class="dropzone-icon">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
@@ -806,7 +820,7 @@
                             <input type="file" id="avatarFileInput" class="file-input-hidden" accept="image/*" multiple />
                             <div id="selectedAvatarInfo" class="selected-file-info hidden"></div>
                         </div>
-                        <div id="sidebarAvatarPreviewStrip" class="avatar-preview-strip"></div>
+                        <div id="sidebarAvatarPreviewStrip" class="avatar-preview-strip" style="display:none;"></div>
 
                         <div class="assets-quick-tools">
                             <button type="button" class="btn-studio-action btn-studio-action--primary w-full" onclick="document.getElementById('btnOpenPlanModal').click()">
@@ -857,19 +871,19 @@
                             <span id="activeSceneIndicator" class="active-scene-pill">@(hasScenes ? $"Cảnh 1: {activeProject!.Scenes[0].Title}" : "Chưa có phân cảnh")</span>
                             <span id="vieneuStatusBadge" class="vieneu-status-pill hidden" aria-live="polite"></span>
                         </div>
-                        <div class="stage-aspect-ratio-controls" data-aspect-locked="@(isAspectLocked ? "true" : "false")">
-                            @if (!isAspectLocked || activeAspect == "16:9")
-                            {
-                                <button type="button" id="btnAspect169" class="btn-aspect @(activeAspect == "16:9" ? "active" : "")" title="Tỉ lệ chuẩn 16:9 (Ngang)">16:9</button>
-                            }
-                            @if (!isAspectLocked || activeAspect == "9:16")
-                            {
-                                <button type="button" id="btnAspect916" class="btn-aspect @(activeAspect == "9:16" ? "active" : "")" title="Tỉ lệ dọc 9:16 (Shorts/TikTok)">9:16</button>
-                            }
-                            @if (!isAspectLocked || activeAspect == "1:1")
-                            {
-                                <button type="button" id="btnAspect11" class="btn-aspect @(activeAspect == "1:1" ? "active" : "")" title="Tỉ lệ vuông 1:1 (Instagram/Facebook)">1:1</button>
-                            }
+                        <div class="stage-aspect-ratio-controls">
+                            <div class="aspect-ratio-toggle-group" id="aspectRatioToggleGroup">
+                                @if (isBlankCanvas)
+                                {
+                                    <button type="button" class="btn-aspect @(activeAspect == "16:9" ? "active" : "")" id="btnAspect169" title="Tỉ lệ 16:9 Ngang">16:9</button>
+                                    <button type="button" class="btn-aspect @(activeAspect == "9:16" ? "active" : "")" id="btnAspect916" title="Tỉ lệ 9:16 Dọc">9:16</button>
+                                    <button type="button" class="btn-aspect @(activeAspect == "1:1" ? "active" : "")" id="btnAspect11" title="Tỉ lệ 1:1 Vuông">1:1</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn-aspect active" id="btnAspectFixed" title="Tỉ lệ khung hình: @activeAspect" disabled style="cursor: default;">@activeAspect</button>
+                                }
+                            </div>
                         </div>
                     </div>
 
@@ -1029,7 +1043,7 @@
                             </div>
                         </div>
 
-                        <div class="studio-setting-group">
+                        <div class="studio-setting-group" style="display:none;">
                             <label class="studio-setting-label">2. Ảnh giảng viên AI (Tùy chọn, tối đa 6 ảnh · chọn thêm để cộng dồn)</label>
                             <div class="avatar-dropzone plan-avatar-dropzone" id="planAvatarDropzone" role="button" tabindex="0" aria-label="Chọn ảnh giảng viên AI">
                                 <div class="dropzone-icon">
@@ -1047,7 +1061,7 @@
 
                         <!-- Tùy chọn Giọng thuyết minh VieNeu -->
                         <div class="studio-setting-group">
-                            <label for="planVoiceSelect" class="studio-setting-label">3. Giọng đọc thuyết minh VieNeu 48kHz</label>
+                            <label for="planVoiceSelect" class="studio-setting-label">2. Giọng đọc thuyết minh VieNeu 48kHz</label>
                             <select id="planVoiceSelect" class="studio-setting-select">
                                 <option value="Hải Đăng" selected="@(activeProject?.Voice == "Hải Đăng" || activeProject == null)">Hải Đăng - Nam Miền Bắc (Chuẩn học thuật, truyền cảm)</option>
                                 <option value="Hoài My" selected="@(activeProject?.Voice == "Hoài My")">Hoài My - Nữ Miền Bắc (Ấm áp, phát thanh viên)</option>
@@ -1060,37 +1074,27 @@
 
                     <!-- Cột phải: Bố cục 3-Zone, Tùy chọn & Nội dung bài giảng -->
                     <div class="intake-pane-right">
-                        <!-- Kiểu bố cục Video 3-Zone -->
+                        <!-- Kiểu trình bày bài giảng -->
                         <div class="studio-setting-group">
-                            <label class="studio-setting-label">4. Kiểu trình bày bài giảng (3-Zone HyperFrames Layout)</label>
+                            <label class="studio-setting-label">3. Kiểu trình bày</label>
                             <div class="composition-type-selector">
-                                <button type="button" class="btn-comp-type @(activeProject?.VideoType != "sequential" ? "active" : "")" id="btnTypeComparison" data-type="comparison">
-                                    <span class="comp-icon">⚖</span>
-                                    <span class="comp-label">So sánh / Đối chiếu (Skill So sánh)</span>
-                                    <span class="comp-desc">2 thẻ đối chiếu + huy hiệu VS, nhịp 6-beat (Hook ➔ Giải A/B ➔ Đối chiếu ➔ Đúc kết)</span>
+                                <button type="button" class="btn-comp-type disabled" id="btnTypeComparison" data-type="comparison" disabled style="opacity: 0.5; cursor: not-allowed;" title="Đang thử nghiệm">
+                                    <span class="comp-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg></span>
+                                    <span class="comp-label">So sánh / Đối chiếu <span style="color:#d97706;font-size:0.78rem;font-weight:600;">(Đang thử nghiệm)</span></span>
                                 </button>
-                                <button type="button" class="btn-comp-type @(activeProject?.VideoType == "sequential" ? "active" : "")" id="btnTypeSequential" data-type="sequential">
-                                    <span class="comp-icon">➔</span>
-                                    <span class="comp-label">Tuần tự / Bài giảng (Skill Không so sánh)</span>
-                                    <span class="comp-desc">1-Khung + MC chỉ bảng (9:16) hoặc Widescreen Kinetic Typography + B-Roll (16:9)</span>
+                                <button type="button" class="btn-comp-type active" id="btnTypeSequential" data-type="sequential">
+                                    <span class="comp-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>
+                                    <span class="comp-label">Tuần tự / Bài giảng</span>
                                 </button>
                             </div>
-
-
                         </div>
 
-                        <!-- Tùy chọn nâng cao -->
+                        <!-- Tùy chọn -->
                         <div class="studio-setting-grid">
                             <div class="studio-setting-item">
                                 <label class="studio-checkbox-label">
                                     <input type="checkbox" id="checkHighlightKeywords" checked />
-                                    <span>Tự động gạch chân từ khóa chính (Highlight Tags)</span>
-                                </label>
-                            </div>
-                            <div class="studio-setting-item">
-                                <label class="studio-checkbox-label">
-                                    <input type="checkbox" id="checkGenerateImages" checked />
-                                    <span>Tự động sinh ảnh minh họa AI (SDXL Turbo)</span>
+                                    <span>Gạch chân từ khóa</span>
                                 </label>
                             </div>
                         </div>
@@ -1098,10 +1102,13 @@
                         <!-- Textarea nội dung bổ sung (Full flex height) -->
                         <div class="studio-setting-group studio-setting-group--grow">
                             <div class="source-md-toolbar">
-                                <label for="inputSourceContent" class="studio-setting-label">5. Bản chuẩn hóa Markdown (.md) từ tài liệu</label>
+                                <label for="inputSourceContent" class="studio-setting-label">4. Bản chuẩn hóa Markdown (.md) từ tài liệu</label>
                                 <div class="source-md-toolbar__actions">
                                     <span id="sourceMdStatsBadge" class="source-md-stats-badge">Đang tính dung lượng & số phút...</span>
-                                    <button type="button" id="btnDownloadSourceMd" class="btn-studio-action btn-studio-action--secondary btn-xs" title="Tải về bản Markdown nguồn đã chuyển đổi">⬇ Tải Source .md</button>
+                                    <button type="button" id="btnDownloadSourceMd" class="btn-studio-action btn-studio-action--secondary btn-xs" title="Tải về bản Markdown nguồn đã chuyển đổi">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                        <span>Tải Source .md</span>
+                                    </button>
                                 </div>
                             </div>
                             <textarea id="inputSourceContent" class="studio-modal-textarea studio-modal-textarea--grow" placeholder="Nội dung tệp sau khi chuyển sang chuẩn Markdown (.md) sẽ hiển thị ở đây, hoặc bạn có thể nhập trực tiếp dàn ý bài giảng...">@(activeProject?.SourceMarkdown ?? activeProject?.SourceContent ?? "")</textarea>

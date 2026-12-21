@@ -22,7 +22,7 @@ public class OpenRouterService
 
         if (_http.BaseAddress == null)
         {
-            var baseUrl = config["OpenRouter:BaseUrl"] ?? "https://openrouter.ai/api/v1";
+            var baseUrl = config["OpenRouter:BaseUrl"] ?? "https://openrouter.ai/api/";
             if (!baseUrl.EndsWith("/"))
             {
                 baseUrl += "/";
