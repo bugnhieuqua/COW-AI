@@ -129,13 +129,14 @@ public class AccountController : Controller
     }
 
     [HttpGet]
-    public IActionResult Register()
+    public IActionResult Register(string? returnUrl = null)
     {
         if (User.Identity?.IsAuthenticated == true)
         {
-            return RedirectToAction("Index", "Home");
+            return RedirectToLocal(returnUrl);
         }
 
+        ViewData["ReturnUrl"] = returnUrl;
         return View(new RegisterViewModel());
     }
 

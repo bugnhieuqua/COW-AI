@@ -253,15 +253,16 @@ body.chat-active .main-content {
 
 .bottom-mode .chat-suggestions-group,
 .bottom-mode #chatSuggestionsGroup,
+.bottom-mode .chat-hero-header,
 .chat-suggestions-group.collapsed,
 #chatSuggestionsGroup.collapsed {
+  display: none !important;
   max-height: 0;
   opacity: 0;
   pointer-events: none;
   margin: 0 !important;
   padding: 0 !important;
   overflow: hidden;
-  transform: translateY(20px);
 }
 
 .example-prompts {
@@ -340,7 +341,7 @@ body.chat-active .main-content {
   margin-top: 1.25rem;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 767.98px) {
   .features-grid {
     grid-template-columns: 1fr;
   }
@@ -627,10 +628,14 @@ html.light .chat-bubble-ai {
 
 /* Tables inside AI bubble */
 .chat-bubble-ai table {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border-collapse: collapse;
   margin: 0.75rem 0;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 
 .chat-bubble-ai th,
@@ -638,6 +643,15 @@ html.light .chat-bubble-ai {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--cow-glass-border);
   text-align: left;
+}
+
+.chat-bubble-ai th {
+  white-space: nowrap;
+}
+
+.chat-bubble-ai td {
+  white-space: normal;
+  min-width: 110px;
 }
 
 .chat-bubble-ai th {
@@ -817,6 +831,13 @@ html.light .chat-bubble-ai {
   align-items: start;
 }
 
+@media (max-width: 1220px) {
+  body.sidebar-docked-open .ai-app-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+}
+
 @media (max-width: 1024px) {
   .ai-app-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -981,13 +1002,16 @@ html.light .chat-bubble-ai {
   background-color: var(--cow-input-bg);
   border: 1px solid var(--cow-border);
   border-radius: var(--radius-md);
-  padding: 0.72rem var(--space-3);
+  padding: 0.72rem 2.25rem 0.72rem var(--space-3);
   color: var(--cow-text);
   font-family: inherit;
   font-size: 0.95rem;
   line-height: 1.5;
   outline: none;
   cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   transition: border-color var(--transition-fast);
 }
 
@@ -1115,6 +1139,17 @@ html.light .chat-bubble-ai {
   text-align: center;
 }
 
+.image-preview-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 240px;
+  width: 100%;
+  padding: var(--space-4) var(--space-3);
+}
+
 .image-preview-empty__icon {
   font-size: 3rem;
   margin-bottom: 0.75rem;
@@ -1223,11 +1258,12 @@ html.light .chat-bubble-ai {
   background: transparent;
   border: none;
   color: var(--cow-text-muted);
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 500;
-  padding: 0.45rem 0.85rem;
+  padding: 0.48rem 0.8rem;
   border-radius: 6px;
   cursor: pointer;
+  white-space: nowrap;
   transition: background-color var(--transition-fast), color var(--transition-fast);
   font-family: inherit;
 }
@@ -1482,17 +1518,25 @@ body:not(.dark) .code-editor-window pre code .token.class-name {
   box-shadow: var(--cow-card-highlight);
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1023.98px) {
   .ai-app-container {
-    margin: 1rem auto 2rem;
-    padding: 0 1rem;
+    margin: 0.5rem auto 2rem;
+    padding: 3.75rem 1rem 0;
   }
-  .features-grid {
-    grid-template-columns: repeat(2, 1fr);
+
+  .chat-app-viewport:not(.bottom-mode) {
+    min-height: 100dvh;
+    padding: 3.75rem 1rem 1.75rem;
+    justify-content: flex-start;
+  }
+
+  .chat-history-scroll,
+  #chatHistory {
+    padding-top: 3.75rem;
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   /* Home Chat Mobile Ergonomics */
   .chat-app-viewport,
   .chat-app-viewport.bottom-mode,
@@ -1505,8 +1549,15 @@ body:not(.dark) .code-editor-window pre code .token.class-name {
 
   .chat-app-viewport:not(.bottom-mode) {
     min-height: 100dvh;
-    padding: 3.25rem 0.85rem 1.75rem;
-    justify-content: flex-start;
+    padding: 3.5rem 0.85rem 2rem;
+    justify-content: center;
+  }
+
+  /* Responsive gọn gàng: ẩn danh sách thẻ gợi ý & thẻ tính năng rườm rà dưới khung chat (đã có trong Sidebar ≡ & /Skills) */
+  .chat-suggestions-group,
+  #chatSuggestionsGroup,
+  body:has(.chat-app-viewport) .footer-glass {
+    display: none !important;
   }
 
   .chat-hero-header {
@@ -1528,26 +1579,19 @@ body:not(.dark) .code-editor-window pre code .token.class-name {
 
   .chat-history-scroll,
   #chatHistory {
-    padding: 1rem 0.75rem 0.75rem;
+    padding: 3.75rem 0.75rem 0.75rem;
     gap: 1rem;
   }
 
   .chat-bubble,
   .chat-bubble-user,
   .chat-bubble-ai {
-    max-width: 92%;
-  }
-
-  .chat-bubble-ai pre,
-  .chat-bubble-ai table {
     max-width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
   }
 
   .bottom-mode .chat-dock-section,
   .bottom-mode #chatDockSection {
-    padding: 0.65rem 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+    padding: 0.5rem 0.75rem max(0.75rem, env(safe-area-inset-bottom));
   }
 
   .example-prompts,
@@ -1563,8 +1607,8 @@ body:not(.dark) .code-editor-window pre code .token.class-name {
 
   /* Image, Document Summary, CodeGen & Account Mobile */
   .ai-app-container {
-    margin: 0.75rem auto 1.5rem;
-    padding: 0 0.85rem;
+    margin: 0.25rem auto 1.5rem;
+    padding: 3.75rem 0.85rem 0;
   }
 
   .ai-panel,
@@ -1611,9 +1655,44 @@ body:not(.dark) .code-editor-window pre code .token.class-name {
   }
 }
 
+@media (max-width: 640px) {
+  .ai-chips-group,
+  .chip-group {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+
+  .ai-chip {
+    width: 100%;
+    text-align: left;
+  }
+
+  #ratioChips {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #styleChips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #ratioChips .ai-chip,
+  #styleChips .ai-chip {
+    text-align: center;
+    padding: 8px 6px;
+    font-size: 0.78rem;
+  }
+
+  #imageQuotaBadge,
+  #imageEngineBadge {
+    font-size: 0.72rem;
+    padding: 0.22rem 0.55rem;
+  }
+}
+
 @media (max-width: 480px) {
   .chat-app-viewport:not(.bottom-mode) {
-    padding: 0.85rem 0.65rem 1.5rem;
+    padding: 3.75rem 0.65rem 1.5rem;
   }
 
   .chat-bubble,
@@ -1627,6 +1706,6 @@ body:not(.dark) .code-editor-window pre code .token.class-name {
   }
 
   .ai-app-container {
-    padding: 0 0.65rem;
+    padding: 3.75rem 0.65rem 0;
   }
 }

@@ -2024,7 +2024,8 @@
         const res = await fetch('/Image/QuotaStatus', { headers: { 'Accept': 'application/json' } });
         if (!res.ok) return null;
         const q = await res.json();
-        homeQuotaBadge.textContent = `Ảnh: ${q.homePageUsed}/${q.homePageLimit} · Tổng ${q.totalUsed}/${q.totalLimit}`;
+        homeQuotaBadge.textContent = `Ảnh: ${q.homePageUsed}/${q.homePageLimit}`;
+        homeQuotaBadge.title = `Giới hạn ảnh Trang chủ: ${q.homePageUsed}/${q.homePageLimit} · Tổng hệ thống: ${q.totalUsed}/${q.totalLimit}`;
         homeQuotaBadge.classList.toggle('is-limit-reached', q.homePageRemaining <= 0 || q.totalRemaining <= 0);
         return q;
       } catch {
@@ -3880,6 +3881,40 @@
       return window.innerWidth >= 1024;
     }
 
+    function syncSidebarViewportState() {
+      if (isDesktopViewport()) {
+        if (drawer) {
+          drawer.classList.remove('active');
+          drawer.setAttribute('aria-hidden', 'false');
+        }
+        if (backdrop) {
+          backdrop.classList.remove('active');
+          backdrop.setAttribute('aria-hidden', 'true');
+        }
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+        if (localStorage.getItem('cowai_sidebar_open') === 'false') {
+          document.body.classList.remove('sidebar-docked-open');
+          document.body.classList.add('sidebar-collapsed');
+        } else {
+          document.body.classList.remove('sidebar-collapsed');
+          document.body.classList.add('sidebar-docked-open');
+        }
+      } else {
+        document.body.classList.remove('sidebar-docked-open', 'sidebar-collapsed');
+        const isOpen = !!(drawer && drawer.classList.contains('active'));
+        if (drawer) drawer.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      }
+    }
+
+    const desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
+    if (desktopMediaQuery.addEventListener) {
+      desktopMediaQuery.addEventListener('change', syncSidebarViewportState);
+    } else if (desktopMediaQuery.addListener) {
+      desktopMediaQuery.addListener(syncSidebarViewportState);
+    }
+    syncSidebarViewportState();
+
     function openDrawer() {
       if (isDesktopViewport()) {
         document.body.classList.remove('sidebar-collapsed');
@@ -3894,6 +3929,7 @@
           backdrop.classList.add('active');
           backdrop.setAttribute('aria-hidden', 'false');
         }
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
       }
       renderSessionList();
       if (window.CowAiWorkspace && typeof window.CowAiWorkspace.refreshProjectsList === 'function') {
@@ -3915,6 +3951,7 @@
         backdrop.classList.remove('active');
         backdrop.setAttribute('aria-hidden', 'true');
       }
+      if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
     }
 
     function toggleDrawer() {

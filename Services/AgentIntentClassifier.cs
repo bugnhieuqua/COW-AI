@@ -37,6 +37,10 @@ public sealed class AgentIntentClassifier
         @"(trùng\s*lặp|trùng\s*tên|file\s*trùng|nhân\s*bản|duplicate|dedupe|clone|dọn\s*dẹp|xóa\s*bớt|xoá\s*bớt|remove\s*duplicate|clean\s*up|redundant)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    private static readonly Regex RetrospectiveQuestionRegex = new(
+        @"^\s*(tại\s*sao|sao\s+(lại|mà|bị|tự\s*nhiên)?|vì\s*sao|why\s+(did|are|were|was)|có\s*phải\s+đã)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private static readonly Regex GeneralDeleteRegex = new(
         @"\b(xóa|xoá|delete|remove|wipe|erase)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -60,6 +64,17 @@ public sealed class AgentIntentClassifier
     public AgentIntentAnalysis Analyze(string prompt)
     {
         var text = (prompt ?? string.Empty).Trim();
+
+        // Câu hỏi chất vấn nguyên nhân (ví dụ: "sao lại xoá hết file rồi") tuyệt đối không phải lệnh xóa/ghi
+        if (RetrospectiveQuestionRegex.IsMatch(text))
+        {
+            return new AgentIntentAnalysis(
+                Intent: WorkspaceAgentIntent.ExploreRead,
+                IsMutating: false,
+                IsDestructive: false,
+                PreferredOllamaModel: "qwen2.5:7b",
+                GuidanceNote: "Người dùng đang hỏi nguyên nhân sự cố hoặc kiểm tra trạng thái. CHỈ trả lời giải thích trung thực dựa trên trạng thái đĩa thật, TUYỆT ĐỐI không xóa hay ghi thêm tệp và không in JSON gọi hàm.");
+        }
 
         if (DuplicateDeleteRegex.IsMatch(text))
         {

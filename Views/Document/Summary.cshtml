@@ -45,7 +45,7 @@
             <!-- Tabs chuyển đổi phương thức nhập -->
             <div class="doc-tabs">
                 <button type="button" id="tabTextBtn" class="doc-tab active" aria-label="Nhập văn bản">Nhập văn bản</button>
-                <button type="button" id="tabFileBtn" class="doc-tab" aria-label="Tải tệp tin">Tải tệp → Markdown</button>
+                <button type="button" id="tabFileBtn" class="doc-tab" aria-label="Tải tệp tin">Tải tệp (.md)</button>
             </div>
 
             <form id="summaryForm" class="ai-form" onsubmit="return false;">
@@ -95,7 +95,7 @@
                 <div class="ai-form-group">
                     <label for="summaryModelSelect" class="ai-label">Mô hình AI xử lý</label>
                     <select id="summaryModelSelect" class="form-control ai-select" aria-label="Chọn mô hình AI tóm tắt">
-                        <option value="cow-ai-local" selected>COW.AI Đã Train (cow-ai:latest · Local)</option>
+                        <option value="cow-ai-local" selected>COW.AI (cow-ai:latest · Local)</option>
                         <option value="qwen25-studio">Qwen 2.5 7B (Local)</option>
                         <option value="qwen25-coder">Qwen 2.5 Coder 7B (Local)</option>
                         <option value="gemini">Gemini Flash (Cloud)</option>

@@ -6205,13 +6205,27 @@ html.light .btn-hub-mobile-menu {
     font-size: 1.35rem;
   }
 
+  .hub-hero-box textarea {
+    min-height: 88px;
+    line-height: 1.45;
+  }
+
   .hub-hero-box__footer {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    justify-content: space-between;
     gap: 8px;
   }
 
   .hub-hero-box__left {
+    flex: 1 1 auto;
+    min-width: 0;
     flex-wrap: wrap;
+  }
+
+  .btn-hub-box-submit {
+    flex-shrink: 0;
+    margin-left: auto;
   }
 
   .studio-create-popover {
@@ -6285,8 +6299,49 @@ html.light .btn-hub-mobile-menu {
     padding: 0.25rem 0.45rem;
   }
 
+  .studio-hub-header {
+    height: auto !important;
+    min-height: 52px;
+    flex: 0 0 auto;
+    padding: 8px 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .studio-hub-header__left {
+    display: contents;
+  }
+
+  .btn-hub-mobile-menu {
+    order: 1;
+  }
+
+  .studio-hub-header__actions {
+    order: 2;
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
   .studio-hub-header__search {
-    padding: 5px 8px;
+    order: 3;
+    flex: 1 0 100%;
+    max-width: 100%;
+    padding: 7px 10px;
+  }
+
+  .btn-hub-login {
+    height: 36px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 11px;
+    font-size: 12.5px;
+    gap: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .hub-account-badge .user-name {

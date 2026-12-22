@@ -120,17 +120,11 @@ public sealed class KodeWorkspaceAgentService
             };
         }
 
-        // Với mô hình local 7B (Ollama), thu gọn danh sách tools xuống 3-5 tools trọng tâm
-        // để tránh tràn ngữ cảnh và chống ảo giác sinh text thay vì gọi tool
-        return intent switch
-        {
-            WorkspaceAgentIntent.DuplicateAuditCleanup => new[] { "find_duplicates", "safe_delete_to_trash", "restore_from_trash", "fs_list", "fs_read" },
-            WorkspaceAgentIntent.WriteCreate => new[] { "fs_write", "safe_delete_to_trash", "fs_read", "fs_list" },
-            WorkspaceAgentIntent.EditRefactor => new[] { "safe_delete_to_trash", "fs_write", "fs_edit", "fs_read", "fs_list" },
-            WorkspaceAgentIntent.BuildVerify => new[] { "bash_run", "fs_read", "fs_list" },
-            WorkspaceAgentIntent.SearchDebug => new[] { "rag_search", "fs_grep", "fs_read", "fs_list" },
-            _ => new[] { "fs_list", "fs_glob", "rag_search", "fs_read" }
-        };
+        // Kode.Agent.Sdk giữ nguyên metadata.tools khi ResumeFromStoreAsync, nên luôn đăng ký đủ bộ công cụ cốt lõi
+        // để các lượt đọc -> xóa/sửa kế tiếp trên cùng session luôn gọi và khôi phục được safe_delete_to_trash / fs_write.
+        return intent == WorkspaceAgentIntent.BuildVerify
+            ? new[] { "bash_run", "fs_list", "fs_read", "fs_write", "fs_edit", "safe_delete_to_trash", "restore_from_trash" }
+            : new[] { "fs_list", "fs_read", "fs_write", "fs_edit", "rag_search", "find_duplicates", "safe_delete_to_trash", "restore_from_trash" };
     }
 
     public async IAsyncEnumerable<string> StreamWorkspaceAgentSseAsync(
@@ -259,13 +253,35 @@ public sealed class KodeWorkspaceAgentService
         var savedDiskFp = File.Exists(fpFile) ? (await File.ReadAllTextAsync(fpFile, cancellationToken)).Trim() : string.Empty;
         bool diskChangedOutside = File.Exists(agentMetaFile) && !string.Equals(savedDiskFp, currentDiskFp, StringComparison.Ordinal);
 
-        if (diskChangedOutside)
+        bool toolsStale = false;
+        if (File.Exists(agentMetaFile) && !diskChangedOutside)
         {
-            _logger.LogInformation("Phát hiện danh sách tệp trên đĩa của {Folder} đã thay đổi; làm mới ngữ cảnh Agent {AgentId} để tránh nhớ tệp cũ.", workspace.FolderName, agentId);
+            try
+            {
+                var metaJsonText = await File.ReadAllTextAsync(agentMetaFile, cancellationToken);
+                using var metaDoc = JsonDocument.Parse(metaJsonText);
+                if (metaDoc.RootElement.TryGetProperty("metadata", out var md) &&
+                    md.TryGetProperty("tools", out var toolsEl) &&
+                    toolsEl.ValueKind == JsonValueKind.Array)
+                {
+                    var savedToolNames = toolsEl.EnumerateArray()
+                        .Select(t => t.TryGetProperty("name", out var n) ? n.GetString() : null)
+                        .Where(n => !string.IsNullOrWhiteSpace(n))
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    toolsStale = enabledTools.Any(reqTool => !savedToolNames.Contains(reqTool));
+                }
+            }
+            catch { toolsStale = true; }
+        }
+
+        if (diskChangedOutside || toolsStale)
+        {
+            _logger.LogInformation("Làm mới ngữ cảnh Agent {AgentId} ({Reason}) cho thư mục {Folder}.",
+                agentId, toolsStale ? "cập nhật danh sách tool" : "tệp trên đĩa đã thay đổi", workspace.FolderName);
             try { Directory.Delete(agentStoreDir, recursive: true); } catch { /* ignore */ }
         }
 
-        if (File.Exists(agentMetaFile) && !diskChangedOutside)
+        if (File.Exists(agentMetaFile) && !diskChangedOutside && !toolsStale)
         {
             try
             {
@@ -540,23 +556,15 @@ Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị n�
                         var afterCheck = ListWorkspaceRelativeFiles(workspace.RootPath);
                         if (!intent.IsDestructive || afterCheck.Count > 0)
                         {
-                            var lowerPrompt = (userPrompt ?? string.Empty).ToLowerInvariant();
-                            bool explicitDeleteAll = lowerPrompt.Contains("xóa tất cả") || lowerPrompt.Contains("xoá tất cả") ||
-                                                     lowerPrompt.Contains("xóa hết") || lowerPrompt.Contains("xoá hết") ||
-                                                     lowerPrompt.Contains("xóa các file") || lowerPrompt.Contains("xoá các file") ||
-                                                     lowerPrompt.Contains("xóa file") || lowerPrompt.Contains("xoá file") ||
-                                                     lowerPrompt.Contains("delete all") || lowerPrompt.Contains("clean all");
-
-                            bool modelClaimedDeleted = firstTurnText.Contains("đã xóa", StringComparison.OrdinalIgnoreCase) ||
-                                                       firstTurnText.Contains("đã xoá", StringComparison.OrdinalIgnoreCase) ||
-                                                       firstTurnText.Contains("deleted", StringComparison.OrdinalIgnoreCase);
-
-                            // Nếu người dùng có ý định xóa rõ ràng và AI khẳng định đã xóa nhưng quên phát tool,
-                            // COW.AI tự động thực thi dọn đĩa an toàn bằng cách di chuyển tệp vào .cowai_trash (có thể hoàn tác).
-                            if (intent.IsDestructive && (explicitDeleteAll || modelClaimedDeleted) && afterCheck.Count > 0)
+                            // Chỉ cho phép fallback xóa đúng tệp người dùng chỉ định; TUYỆT ĐỐI không gom "xóa file" thành xóa toàn bộ thư mục.
+                            if (intent.IsDestructive && afterCheck.Count > 0)
                             {
+                                var combinedReply = string.IsNullOrWhiteSpace(retryTurnText)
+                                    ? firstTurnText
+                                    : (firstTurnText + "\n" + retryTurnText);
+                                var targetsToDelete = ResolveExplicitDeleteTargets(userPrompt ?? string.Empty, combinedReply, afterCheck);
                                 var movedList = new List<string>();
-                                foreach (var rel in afterCheck)
+                                foreach (var rel in targetsToDelete)
                                 {
                                     try
                                     {
@@ -564,7 +572,7 @@ Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị n�
                                             workspace.RootPath,
                                             workspace.SessionId,
                                             rel,
-                                            "Tự động chuyển vào thùng rác an toàn (Mô hình 7B quên phát Tool Call)",
+                                            "Tự động chuyển vào thùng rác an toàn theo đúng tên tệp được yêu cầu",
                                             CancellationToken.None);
                                         movedList.Add(rel);
                                     }
@@ -587,7 +595,7 @@ Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị n�
 
                                     var filesInline = string.Join(", ", movedList.Take(10).Select(f => $"`{f}`"));
                                     sseChannel.Writer.TryWrite(FormatSseContentDelta(
-                                        $"\n\n> 🛡️ **Tự động bảo đảm đĩa:** Mô hình AI cục bộ (7B) trả lời văn bản nhưng chưa phát lệnh Tool Call. Hệ thống COW.AI đã **tự động chuyển an toàn {movedList.Count} tệp** ({filesInline}) vào `.cowai_trash` để hoàn tất chính xác trên đĩa thật. Bạn có thể khôi phục bất cứ lúc nào qua nút Hoàn tác."));
+                                        $"\n\n> 🛡️ **Tự động bảo đảm đĩa:** Hệ thống COW.AI đã chuyển an toàn **{movedList.Count} tệp** ({filesInline}) vào `.cowai_trash` đúng theo yêu cầu. Bạn có thể khôi phục bất cứ lúc nào qua nút Hoàn tác."));
                                 }
                             }
 
@@ -764,6 +772,57 @@ Hãy GỌI NGAY `tool_calls` trực tiếp (UI sandbox sẽ tự hiển thị n�
                 new OpenAIOptions { ApiKey = "ollama", BaseUrl = ollama, DefaultModel = localModel },
                 _loggerFactory.CreateLogger<OpenAIProvider>()));
         return (localProvider, localModel, "COW.AI Local Agent", true);
+    }
+
+    /// <summary>
+    /// Xác định CHÍNH XÁC danh sách tệp cần xóa khi fallback 7B kích hoạt:
+    /// Ưu tiên tên tệp người dùng nêu rõ trong prompt; chỉ xóa toàn bộ khi prompt nêu đích danh xóa tất cả/xóa hết và không chỉ định tệp cụ thể.
+    /// </summary>
+    internal static List<string> ResolveExplicitDeleteTargets(
+        string userPrompt,
+        string modelText,
+        IReadOnlyList<string> existingRelativeFiles)
+    {
+        var prompt = userPrompt ?? string.Empty;
+        var matched = new List<string>();
+
+        // 1. Khớp chính xác tên tệp hoặc đường dẫn tương đối xuất hiện trong câu lệnh của người dùng
+        foreach (var rel in existingRelativeFiles)
+        {
+            var normRel = rel.Replace('\\', '/');
+            var fileName = Path.GetFileName(normRel);
+            if (ContainsFileMention(prompt, normRel) || ContainsFileMention(prompt, fileName))
+            {
+                matched.Add(rel);
+            }
+        }
+        if (matched.Count > 0) return matched;
+
+        // 2. Nếu câu lệnh không ghi rõ nhưng model có xuất JSON {"name":"safe_delete_to_trash","arguments":{"paths":[...]}}
+        //    chỉ nhận những tệp cụ thể (không nhận wildcard "*")
+        var lowerPrompt = prompt.ToLowerInvariant();
+        bool explicitDeleteAll = lowerPrompt.Contains("xóa tất cả") || lowerPrompt.Contains("xoá tất cả") ||
+                                 lowerPrompt.Contains("xóa hết") || lowerPrompt.Contains("xoá hết") ||
+                                 lowerPrompt.Contains("xóa toàn bộ") || lowerPrompt.Contains("xoá toàn bộ") ||
+                                 lowerPrompt.Contains("delete all") || lowerPrompt.Contains("remove all") ||
+                                 lowerPrompt.Contains("wipe all") || lowerPrompt.Contains("clean all");
+
+        if (explicitDeleteAll)
+        {
+            return existingRelativeFiles.ToList();
+        }
+
+        return matched;
+    }
+
+    private static bool ContainsFileMention(string text, string candidate)
+    {
+        if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(candidate)) return false;
+        var escaped = System.Text.RegularExpressions.Regex.Escape(candidate);
+        return System.Text.RegularExpressions.Regex.IsMatch(
+            text,
+            $@"(?:^|[\s`""'(),:;]){escaped}(?:$|[\s`""'(),:;?!])",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
     private static List<(string RelPath, string Content)> TryExtractMarkdownFileWrites(string modelText, string userPrompt)

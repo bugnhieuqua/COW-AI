@@ -16,6 +16,7 @@
 [Tính năng nổi bật](#-1-tổng-quan--tính-năng-cốt-lõi) ·
 [Kiến trúc hệ thống](#-2-kiến-trúc-hệ-thống--số-liệu-mã-nguồn) ·
 [Cài đặt nhanh](#-3-hướng-dẫn-cài-đặt-nhanh-quick-start) ·
+[Hướng mở rộng](#-7-hướng-mở-rộng--lộ-trình-phát-triển-roadmap) ·
 [Đóng góp mã nguồn](#-6-đóng-góp--mã-nguồn-mở-apache-20)
 
 </div>
@@ -113,6 +114,7 @@ Truy cập trình duyệt tại **`http://localhost:5223`**. Hệ thống tự �
   2. **Nguyễn Bá Bổng** (`24ATT206`) — Giao diện Cybernetic Glass 3D, Streaming SSE, Dark/Light Mode & UX
   3. **Nguyễn Văn Khang** (`24ATT228`) — Đa phương thức (SDXL Turbo `/imags`, VieNeu-TTS 48kHz, Summary/CodeGen, Video Studio AI)
   4. **Cao Thị Quỳnh Như** (`24ATT239`) — Kiểm thử hệ thống, Bảo mật OWASP, Dynamic Prompts & Báo cáo đồ án
+  5. **Đường Thị Thuỳ Dương** (`24ATT211`) — Dữ liệu mẫu Prompts, kiểm thử giao diện đa màn hình (Dark/Light Mode), tổng hợp tư liệu & báo cáo/slide bảo vệ
 
 ---
 
@@ -128,3 +130,15 @@ COW.AI luôn hoan nghênh mọi đóng góp từ cộng đồng lập trình vi�
 - Đọc kỹ hướng dẫn tại [CONTRIBUTING.md](CONTRIBUTING.md) và [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 - Sử dụng các mẫu Issue / Pull Request trong `.github/` khi báo lỗi hoặc gửi tính năng mới.
 - Dự án được cấp phép theo **[Apache License 2.0](LICENSE)** — bạn được tự do sử dụng, sửa đổi, phân phối và phát triển các tác phẩm phái sinh với điều kiện giữ nguyên thông báo bản quyền và giấy phép gốc.
+
+---
+
+## 7. Hướng Mở Rộng & Lộ Trình Phát Triển (Roadmap)
+
+Bản **v1.0** giữ ưu tiên ổn định trên GPU phổ thông **8 GB VRAM** (chưa ép chạy QLoRA 8.2B cục bộ để tránh tràn VRAM). Chi tiết lộ trình theo chuẩn SDLC, số liệu đo thực tế giữa `qwen2.5-coder:7b` / `cow-ai:latest` / `deepseek-r1:latest` và tiêu chí nghiệm thu xem tại **[docs/08-huong-phat-trien-sdlc.md](docs/08-huong-phat-trien-sdlc.md)**.
+
+Tóm tắt các hướng mở rộng tiếp theo:
+- **Fine-Tuning Tool Calling (`FineTune-Ollama`):** Huấn luyện QLoRA 4-bit cho `DeepSeek-R1-0528-Qwen3-8B` / `Qwen2.5-Coder` trên Colab/Kaggle (16 GB+ VRAM) bằng [unslothai/unsloth](https://github.com/unslothai/unsloth) hoặc [hiyouga/LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory) với tập mẫu hỗn hợp [Salesforce/xlam-function-calling-60k](https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k) + mẫu tiếng Việt đặc thù của COW.AI (kèm guard chống xóa nhầm).
+- **Kiểm định tự động trước khi cập nhật model:** Bổ sung `audit_dataset.py` (lọc schema/Zero Trust/wildcard `*`) và `eval_tool_calls.py` (20 ca kiểm thử vàng trên Ollama) trước khi promote lên `cow-ai:latest`.
+- **Nâng cấp tầng .NET & RAG:** Áp dụng [OllamaSharp](https://github.com/awaescher/OllamaSharp) + `Microsoft.Extensions.AI` (`ForJsonSchema`) để siết chặt đầu ra JSON, tách `Tools/agent-mcp/` sang chuẩn MCP đầy đủ và mở rộng `pgvector` với `bge-m3:latest` trên PostgreSQL 18.
+- **Agent Skills tham chiếu (`skills.sh`):** `huggingface/skills@huggingface-llm-trainer`, `orchestra-research/ai-research-skills@unsloth`, `orchestra-research/ai-research-skills@llama-factory`, `wshobson/agents@dataset-curation`.

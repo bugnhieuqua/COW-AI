@@ -1,11 +1,18 @@
 @model COW_AI.Models.ViewModels.RegisterViewModel
 @{
     ViewData["Title"] = "Đăng ký";
+    var returnUrl = ViewData["ReturnUrl"] as string;
+    var safeCloseUrl = !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : "/";
 }
 
 <section class="auth-page-container" aria-labelledby="registerHeading">
     <div class="auth-card glass-panel">
-        <a href="/studio" class="auth-card__close-btn" title="Đóng và quay lại" aria-label="Đóng">&times;</a>
+        <a href="@safeCloseUrl" class="auth-card__close-btn" title="Đóng và quay về Trang chủ" aria-label="Đóng trang đăng ký">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+        </a>
         <header class="auth-card__header">
             <div class="auth-brand-badge">
                 <img src="~/images/logo.png" alt="COW.AI" width="36" height="36" class="auth-brand-badge__logo" />
@@ -128,7 +135,7 @@
         </form>
 
         <footer class="auth-card__footer">
-            <p>Đã có tài khoản? <a asp-controller="Account" asp-action="Login" class="auth-link">Đăng nhập tại đây</a></p>
+            <p>Đã có tài khoản? <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@returnUrl" class="auth-link">Đăng nhập tại đây</a></p>
         </footer>
     </div>
 </section>
